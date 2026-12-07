@@ -7,13 +7,16 @@ import { RepoService } from './repo.service';
 import { RepoRow } from './repo-row';
 import { TwinSearch } from './twin-search';
 import { Quiz } from './quiz';
+import { AuthModal } from './auth-modal';
+import { AuthService } from './auth.service';
 
 interface Row { title: string; subtitle: string; repos: Repository[] }
 
-@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
+@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
 export class App {
   private api = inject(RepoService);
   private router = inject(Router);
+  auth = inject(AuthService);
   // URL courante (null tant que la navigation initiale n'est pas terminée) : la page principale n'est affichée que sur "/".
   private url = toSignal(
     this.router.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd), map((e): string | null => e.urlAfterRedirects)),
@@ -27,6 +30,7 @@ export class App {
   teamError = signal(false);
 
   constructor() {
+    this.auth.refreshMe();
     effect(() => { document.documentElement.dataset['theme'] = this.theme(); localStorage.setItem('theme', this.theme()); });
     forkJoin([this.api.forYou(), this.api.trending().pipe(catchError(err => { console.error('API /repositories/top :', err); this.trendError.set(true); return of([] as Repository[]); })), this.api.collaborative(), this.api.topicModeling(), this.api.devTeam().pipe(catchError(err => { console.error('GitHub devteam :', err); this.teamError.set(true); return of([] as Repository[]); }))]).subscribe(([a, b, c, d, e]) =>
       this.rows.set([

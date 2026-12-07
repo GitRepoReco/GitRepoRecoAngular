@@ -18,8 +18,9 @@ The application is inspired by Netflix's interface: scrollable rows of recommend
 - **Repository details**: description, statistics, topics, language breakdown, license, last commit and a link to GitHub.
 - **Twin repositories**: free-text search (README, title, topics...) to find equivalent repositories, with a similarity score and a badge for abandoned projects.
 - **Buzzfeed-style quiz**: a few questions, a developer profile, then recommended repositories.
-- **Monitoring** tab (skeleton): deployed ML models, versions, environments, data drift and retraining actions. Not connected yet.
-- **Dashboard** tab: DevOps view, refreshed every 30 s. *Components* come first: Frontend, the *GitRepoReco API* (healthcheck, version, response time, uptime), the PostgreSQL database (uptime, connections, size, number of repositories and READMEs, cache hit ratio, active queries, schemas, read from the API's `/monitoring/*` endpoints) and the *Collector* (healthcheck, remaining GitHub API tokens, quota reset time and last operation, read from `GET /monitoring/rate-limit/latest`). *Pipelines* come next: one collapsible block per repository listed in `PIPELINES` in `api.config.ts` (Angular, Setup, API, Collector), each showing the last GitHub Actions run, its stages and the recent runs. No token needed: results are cached 15 min per repository in `localStorage` because of the 60 requests/hour limit (2 requests per repository).
+- **Login / Register** button in the header (modal): accounts of the **GitRepoAnalyzer** API. Creating an account requires a login (3-32 chars), a password (10-128 chars) and the registration token `REGISTER_TOKEN` (`api.config.ts`). This token is hardcoded and only checked in the browser: it keeps bots and casual visitors away from the form, it does **not** protect the API itself. The session (JWT, 12 h) is kept in `localStorage` and sent as `Authorization: Bearer` to the analyzer only (`auth.interceptor.ts`).
+- **Monitoring** tab: data drift read from the analyzer (latest analysis, interpretation, metrics grouped by scope with a per-metric history chart, run history). Admins can run an analysis or create a baseline; the page follows the job until it ends. Models / Environments stay placeholders (not connected yet).
+- **Dashboard** tab: DevOps view, refreshed every 30 s. *Components* come first: Frontend, the *GitRepoReco API* (healthcheck, version, response time, uptime), the PostgreSQL database (uptime, connections, size, number of repositories and READMEs, cache hit ratio, active queries, schemas, read from the API's `/monitoring/*` endpoints) and the *Collector* (healthcheck, remaining GitHub API tokens, quota reset time and last operation, read from `GET /monitoring/rate-limit/latest`). the *Analyzer* (healthcheck, version, response time, uptime, analysis readiness, baseline, last analysis, running job). *Pipelines* come next: one collapsible block per repository listed in `PIPELINES` in `api.config.ts` (Angular, Setup, API, Collector, Analyzer), each showing the last GitHub Actions run, its stages and the recent runs. No token needed: results are cached 15 min per repository in `localStorage` because of the 60 requests/hour limit (2 requests per repository).
 
 ---
 
@@ -60,6 +61,11 @@ Other commands:
 npm run build   # production build in dist/
 ```
 
+The analyzer is reached through the dev proxy `/analyzer-api` (`proxy.conf.json`), like `/api` for the main API. The container runs `ng serve`, so this proxy is also what production uses.
+
+```bash
+```
+
 ---
 
 ## Project structure
@@ -79,7 +85,9 @@ src/
     ├── app.routes.ts            — routes (/, /monitoring, /dashboard)
     ├── dashboard.ts             — Dashboard tab (DevOps): components, then pipelines
     ├── pipeline-panel.ts        — GitHub Actions pipeline of one repository
-    ├── monitoring.ts            — Monitoring tab (MLOps)
+    ├── monitoring.ts            — Monitoring tab (MLOps): drift, actions, history
+    ├── analyzer.service.ts      — GitRepoAnalyzer API client
+    ├── auth.service.ts / auth.interceptor.ts / auth-modal.ts — login, register, Bearer token
     ├── status.service.ts        — API healthcheck / version, database, collector, GitHub Actions
     ├── twin-search.ts           — twin repositories search
     └── quiz.ts                  — recommendation quiz

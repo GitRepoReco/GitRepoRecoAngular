@@ -1,7 +1,9 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { API_BASE_URL, PIPELINES } from './api.config';
-import { CollectorStatus, DatabaseStatus, HealthCheck, PipelineState, VersionInfo } from './models';
+import { ANALYZER_BASE_URL, API_BASE_URL, PIPELINES } from './api.config';
+import { AnalyzerOverview, CollectorStatus, DatabaseStatus, HealthCheck, PipelineState, VersionInfo } from './models';
+import { AnalyzerService } from './analyzer.service';
+import { parseUtc } from './time.util';
 import { PipelinePanel } from './pipeline-panel';
 import { StatusService } from './status.service';
 
@@ -173,6 +175,73 @@ const REFRESH_MS = 30_000;
             </div>
           }
         </div>
+        <div class="ops-card">
+          <div class="ops-card-head">
+            <div>
+              <div class="ops-card-title">Analyzer</div>
+              <div class="ops-card-meta">GitRepoAnalyzer · data drift API · {{ analyzerUrl }}</div>
+            </div>
+            <span [class]="'ops-badge ' + analyzer().health.state">{{ analyzer().health.state === 'checking' ? 'Checking…' : analyzer().health.state === 'up' ? 'Operational' : 'Down' }}</span>
+          </div>
+          @if (analyzer().health.state === 'down') {
+            <p class="ops-notice">The analyzer did not answer GET /health ({{ analyzer().health.detail }}).</p>
+          } @else {
+            <div class="ops-tiles">
+              <div class="ops-tile">
+                <div class="label">Healthcheck</div>
+                <div class="value">{{ analyzer().health.state === 'checking' ? '…' : 'Healthy' }}</div>
+                <div class="hint">GET /health @if (analyzer().health.detail) { · {{ analyzer().health.detail }} }</div>
+              </div>
+              <div class="ops-tile">
+                <div class="label">Version</div>
+                <div class="value">{{ analyzer().health.state === 'checking' ? '…' : analyzer().version ?? 'Unavailable' }}</div>
+                <div class="hint">GET /version</div>
+              </div>
+              <div class="ops-tile">
+                <div class="label">Response time</div>
+                <div class="value">{{ analyzer().health.latencyMs !== null ? analyzer().health.latencyMs + ' ms' : '—' }}</div>
+                <div class="hint">Round trip of the last healthcheck</div>
+              </div>
+              <div class="ops-tile" [class.idle]="!analyzer().health.uptime">
+                <div class="label">Uptime</div>
+                <div class="value">{{ analyzer().health.uptime ?? '—' }}</div>
+                <div class="hint">Reported by /health</div>
+              </div>
+              @if (analysisReady() !== null) {
+                <div class="ops-tile">
+                  <div class="label">Analysis</div>
+                  <div class="value">{{ analysisReady() ? 'Ready' : 'Not ready' }}</div>
+                  <div class="hint">@if (analyzerProblems().length) { {{ analyzerProblems().join(' · ') }} } @else { Analyzer tables and permissions }</div>
+                </div>
+              }
+              @if (analyzer().status.data; as st) {
+                <div class="ops-tile" [class.idle]="!st.baseline">
+                  <div class="label">Baseline</div>
+                  <div class="value">{{ st.baseline?.['name'] ?? (st.baseline ? '#' + st.baseline['id'] : 'None') }}</div>
+                  <div class="hint">@if (baselineDate(); as d) { Created {{ d | date: 'dd/MM HH:mm' }} } @else { No reference yet }</div>
+                </div>
+                <div class="ops-tile" [class.idle]="!st.last_run">
+                  <div class="label">Last analysis</div>
+                  <div class="value">{{ lastRunDate() ? (lastRunDate() | date: 'dd/MM HH:mm') : '—' }}</div>
+                  <div class="hint">{{ st.last_run ? (st.last_run['overall'] ?? st.last_run['status']) : 'Never run' }}</div>
+                </div>
+                <div class="ops-tile" [class.idle]="!analyzer().health.jobRunning && !st.current_job">
+                  <div class="label">Job</div>
+                  <div class="value">{{ analyzer().health.jobRunning || st.current_job ? 'Running' : 'Idle' }}</div>
+                  <div class="hint">Analysis / baseline in progress</div>
+                </div>
+              }
+              @if (analyzer().health.authEnabled !== null) {
+                <div class="ops-tile">
+                  <div class="label">Accounts</div>
+                  <div class="value">{{ analyzer().health.authEnabled ? 'Enabled' : 'Disabled' }}</div>
+                  <div class="hint">Login required to run analyses</div>
+                </div>
+              }
+            </div>
+            @if (analyzer().status.state === 'auth') { <p class="ops-card-meta">Details (baseline, last analysis) require a login.</p> }
+          }
+        </div>
         </div>
       </div>
 
@@ -189,14 +258,17 @@ const REFRESH_MS = 30_000;
 })
 export class Dashboard {
   private status = inject(StatusService);
+  private analyzerApi = inject(AnalyzerService);
 
   apiUrl = API_BASE_URL;
+  analyzerUrl = ANALYZER_BASE_URL.startsWith('http') ? ANALYZER_BASE_URL : 'analyzer.gitreporeco.duckdns.org';
   pipelines = PIPELINES;
   pending: PipelineState = { state: 'checking', data: null, stale: false, message: null };
 
   loading = signal(false);
   private dbLoading = false;
   private collectorLoading = false;
+  private analyzerLoading = false;
   health = signal<HealthCheck>({ state: 'checking', latencyMs: null, checkedAt: null, detail: null, uptime: null });
   db = signal<DatabaseStatus>({ state: 'checking', checkedAt: null, latencyMs: null, general: null, databases: null, schemas: null, cache: null, activeQueries: null, tables: null, failed: [] });
   collector = signal<CollectorStatus>({ state: 'checking', checkedAt: null, remaining: null, limit: null, resetAt: null, operation: null, recordedAt: null });
@@ -213,6 +285,15 @@ export class Dashboard {
   }
   repoCount = computed(() => this.rows('repositories'));
   readmeCount = computed(() => this.rows('readmes'));
+  analyzer = signal<AnalyzerOverview>({
+    health: { state: 'checking', latencyMs: null, checkedAt: null, detail: null, uptime: null, analysisReady: null, authEnabled: null, jobRunning: null },
+    version: null, status: { state: 'loading', data: null, message: null },
+  });
+  // /status prime sur /health pour l'état de la base ; null tant qu'on ne sait pas
+  analysisReady = computed(() => this.analyzer().status.data?.database?.analysis_ready ?? this.analyzer().health.analysisReady);
+  analyzerProblems = computed(() => this.analyzer().status.data?.database?.problems ?? []);
+  baselineDate = computed(() => parseUtc(this.analyzer().status.data?.baseline?.['created_at']));
+  lastRunDate = computed(() => { const r = this.analyzer().status.data?.last_run; return parseUtc(r?.['finished_at'] ?? r?.['started_at']); });
   version = signal<VersionInfo>({ state: 'checking', value: null });
   // État du pipeline de chaque repo, indexé par "owner/repo"
   pipeline = signal<Partial<Record<string, PipelineState>>>({});
@@ -236,6 +317,10 @@ export class Dashboard {
     if (!this.collectorLoading) {
       this.collectorLoading = true;
       this.status.collector().subscribe(c => { this.collector.set(c); this.collectorLoading = false; });
+    }
+    if (!this.analyzerLoading) {
+      this.analyzerLoading = true;
+      this.analyzerApi.overview().subscribe(o => { this.analyzer.set(o); this.analyzerLoading = false; });
     }
     if (this.loading()) return;
     this.loading.set(true);

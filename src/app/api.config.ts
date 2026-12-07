@@ -5,6 +5,18 @@ import { isDevMode } from '@angular/core';
 export const API_BASE_URL = isDevMode() ? '/api' : 'https://api.reporeco.duckdns.org';
 export const TRENDING_LIMIT = 20;
 
+// --- GitRepoAnalyzer (seconde API : data drift, baseline, authentification) ---
+// Même principe que l'API principale : en dev (ng serve, y compris dans le conteneur qui lance `npm start`), le proxy
+// de proxy.conf.json relaie /analyzer-api vers l'analyzer (pas de CORS) ; sinon appel direct (origine à autoriser via CORS_ORIGINS côté analyzer).
+export const ANALYZER_BASE_URL = isDevMode() ? '/analyzer-api' : 'https://analyzer.gitreporeco.duckdns.org';
+// Jeton exigé à la création d'un compte depuis le site. Écrit en dur et visible dans le dépôt : il ne sert qu'à écarter les bots
+// et les inscriptions « au hasard » depuis le formulaire, ce n'est PAS une protection de l'API (appelable directement).
+export const REGISTER_TOKEN = 'MMLAccesToken';
+// Contraintes de /auth/register côté analyzer (reprises pour valider le formulaire avant l'envoi).
+export const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,32}$/;
+export const PASSWORD_MIN = 10;
+export const PASSWORD_MAX = 128;
+
 // --- Section "By devteam" : API REST publique de GitHub ---
 export const GITHUB_API = 'https://api.github.com';
 // Comptes GitHub de l'équipe : on récupère leurs repos publics + ceux de leurs organisations publiques.
@@ -25,9 +37,10 @@ export const PIPELINES = [
   { repo: 'GitRepoReco/GitRepoSetup', label: 'Setup' },
   { repo: 'GitRepoReco/GitRepoAPI', label: 'API' },
   { repo: 'GitRepoReco/GitRepoCollector', label: 'Collector' },
+  { repo: 'GitRepoReco/GitRepoRecoAnalyzer', label: 'Analyzer' },
 ];
 export const PIPELINE_RUNS_LIMIT = 10;
 // Durée de validité du cache (localStorage, partagé entre onglets) ; le bouton Refresh ne contourne le cache qu'au-delà de PIPELINE_MIN_REFRESH_MS.
-// 4 repos x 2 requêtes toutes les 15 min = 32 requêtes/h, sous la limite de 60.
+// 5 repos x 2 requêtes toutes les 15 min = 40 requêtes/h, sous la limite de 60.
 export const PIPELINE_CACHE_MS = 15 * 60 * 1000;
 export const PIPELINE_MIN_REFRESH_MS = 60 * 1000;

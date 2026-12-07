@@ -53,3 +53,45 @@ export interface CollectorStatus {
   state: CheckState; checkedAt: Date | null;
   remaining: number | null; limit: number | null; resetAt: Date | null; operation: string | null; recordedAt: Date | null;
 }
+
+// --- GitRepoAnalyzer (seconde API) ---
+type Rec = Record<string, any>;
+export type DriftStatus = 'ok' | 'warning' | 'alert' | 'info' | string;
+// Résultat d'un appel à l'analyzer : "auth" = 401/403 (connexion requise), "empty" = 404 (rien à afficher), "error" = injoignable / erreur.
+export interface Loaded<T> { state: 'loading' | 'ok' | 'empty' | 'auth' | 'error'; data: T | null; message: string | null }
+
+// GET /health (+ champs propres à l'analyzer)
+export interface AnalyzerHealth extends HealthCheck { analysisReady: boolean | null; authEnabled: boolean | null; jobRunning: boolean | null }
+// GET /status : lu de façon tolérante (les sous-objets ne sont pas figés ici)
+export interface AnalyzerStatus {
+  database?: { user?: string; analysis_ready?: boolean; auth_ready?: boolean; problems?: string[] } | null;
+  config?: Rec | null; auth_enabled?: boolean; current_job?: Rec | null; baseline?: Rec | null; last_run?: Rec | null; seen?: Rec | null;
+}
+export interface AnalyzerOverview { health: AnalyzerHealth; version: string | null; status: Loaded<AnalyzerStatus> }
+
+export interface DriftMetric {
+  scope: string; name: string; value: number | null; null_mean: number | null; null_std: number | null;
+  z_score: number | null; status: DriftStatus; details?: Rec | null;
+}
+export interface DriftSummary {
+  overall?: DriftStatus; counts?: { ok?: number; warning?: number; alert?: number }; interpretation?: string[]; [k: string]: any;
+}
+export interface DriftRun {
+  id: number; status: string; trigger?: string | null; started_at: string | null; finished_at?: string | null;
+  window_axis?: string | null; window_start?: string | null; window_end?: string | null; n_window?: number | null; n_analyzed?: number | null;
+  summary?: DriftSummary | null; error?: string | null; app_version?: string | null;
+  baseline_id?: number | null; baseline_name?: string | null; baseline_created_at?: string | null; model_name?: string | null; n_reference?: number | null;
+  metrics?: DriftMetric[];
+}
+export interface DriftHistoryItem {
+  id: number; status: string; started_at: string | null; window_start?: string | null; window_end?: string | null;
+  n_window?: number | null; n_analyzed?: number | null; baseline_id?: number | null; overall?: DriftStatus | null;
+  counts?: { ok?: number; warning?: number; alert?: number } | null;
+}
+export interface MetricPoint {
+  run_id: number; window_end: string | null; value: number | null; null_mean: number | null; null_std: number | null; z_score: number | null; status: DriftStatus;
+}
+// Job asynchrone lancé par POST /analyze ou /baseline (status : running | completed | refused | failed)
+export interface AnalyzerJob { id: number | string; status: string; kind?: string | null; [k: string]: any }
+
+export interface AuthUser { id: number; username: string; role: string }

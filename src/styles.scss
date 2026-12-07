@@ -57,3 +57,38 @@ h2{margin:0 0 .25rem}
   td{padding:.7rem}
 }
 .ops-scroll{overflow-x:auto}
+
+/* ---- Authentification analyzer (en-tête + modale) ---- */
+.header-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;justify-content:flex-end}
+.auth-chip{display:inline-flex;align-items:baseline;gap:.4rem;padding:.4rem .8rem;border-radius:99px;background:var(--surface2);border:1px solid var(--border);font-size:.9rem;
+  small{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em}}
+.auth-modal{width:min(420px,100%);padding:1.4rem 1.5rem 1.6rem;position:relative;
+  .close{top:12px;right:12px}}
+.auth-tabs{display:flex;gap:.3rem;margin:0 0 1rem;padding-right:2.4rem;
+  button{background:none;border:0;color:var(--muted);padding:.4rem .9rem;border-radius:99px;font-weight:500;
+    &.active{color:var(--text);background:var(--surface2);box-shadow:inset 0 -2px 0 var(--accent)}}}
+.auth-form{display:grid;gap:.8rem;
+  h2{margin:0}
+  label{display:grid;gap:.3rem;font-size:.85rem;color:var(--muted)}
+  input{font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:.55rem .75rem;
+    &:focus{outline:2px solid var(--accent);outline-offset:1px}}}
+.auth-hint,.auth-rules{margin:0;color:var(--muted);font-size:.82rem}
+.auth-error{margin:0;border:1px solid var(--border);border-left:3px solid #e5534b;background:var(--surface2);border-radius:8px;padding:.6rem .8rem;font-size:.88rem}
+
+/* ---- Monitoring : statuts, lignes cliquables, formulaire, graphique ---- */
+.ops-badge.warn::before{background:#d9822b}
+.ops-page .mono,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85em}
+.ops-tile .value.mono{font-size:.95rem;word-break:break-all}
+.ops-list{margin:.2rem 0 0;padding-left:1.2rem;display:grid;gap:.35rem;font-size:.92rem}
+.ops-row{cursor:pointer;&:hover,&:focus-visible{background:var(--surface2);outline:none}&.selected{background:var(--surface2);box-shadow:inset 3px 0 0 var(--accent)}}
+.ops-panel .ops-table td,.ops-panel .ops-table th{padding:.55rem 1.1rem}
+.ops-job{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-top:1rem}
+.ops-form{display:grid;gap:.8rem;margin-top:1rem;max-width:560px;
+  label{display:grid;gap:.3rem;font-size:.85rem;color:var(--muted)}
+  label.check{display:flex;align-items:center;gap:.5rem}
+  input[type=text]{font:inherit;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:9px;padding:.5rem .7rem}}
+.ops-chart-card{margin-top:1rem}
+.ops-chart{width:100%;height:auto;max-height:260px;
+  .line{stroke:var(--accent);stroke-width:2}
+  .band{fill:var(--accent);opacity:.14}
+  .axis{fill:var(--muted);font-size:11px}}

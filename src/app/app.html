@@ -8,7 +8,17 @@
     <a routerLink="/monitoring" routerLinkActive="active">Monitoring</a>
     <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
   </nav>
-  <button class="toggle" (click)="toggleTheme()" [attr.aria-label]="'Basculer le thème'">{{ theme() === 'dark' ? 'Day' : 'Night' }}</button>
+  <div class="header-actions">
+    @if (auth.user(); as u) {
+      <span class="auth-chip" [title]="'Connected to the analyzer as ' + u.username + ' (' + u.role + ')'">
+        <b>{{ u.username }}</b><small>{{ u.role }}</small>
+      </span>
+      <button class="toggle" (click)="auth.logout()">Logout</button>
+    } @else {
+      <button class="toggle auth-login" (click)="auth.open('login')">Login / Register</button>
+    }
+    <button class="toggle" (click)="toggleTheme()" [attr.aria-label]="'Basculer le thème'">{{ theme() === 'dark' ? 'Day' : 'Night' }}</button>
+  </div>
 </header>
 
 <main>
@@ -48,6 +58,8 @@
     © 2026 RepoReco-Team. Data from the public GitHub API, not affiliated with GitHub.
   </small>
 </footer>
+
+<app-auth-modal />
 
 @if (selected(); as r) {
   <div class="backdrop" (click)="selected.set(null)">
