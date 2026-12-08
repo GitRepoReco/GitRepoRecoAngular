@@ -36,6 +36,7 @@
         <repo-row [title]="row.title" [subtitle]="row.subtitle" [repos]="row.repos" (select)="selected.set($event)" />
       }
     }
+    <profile-section (openRepo)="selected.set($event)" />
     <twin-search (select)="selected.set($event)" />
     <repo-quiz (select)="selected.set($event)" />
   </div>

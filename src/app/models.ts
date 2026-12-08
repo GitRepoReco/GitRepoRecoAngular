@@ -9,6 +9,8 @@ export interface Repository {
   total_releases?: number; total_issues_open?: number; total_prs_open?: number; total_watchers?: number;
   created_at?: string; pushed_at?: string; last_commit_date?: string;
   score?: number; // similarité (0-1) pour les repos jumeaux
+  // Repos d'un profil GitHub (GET /profiles/{login}/repositories) : liens du profil avec ce repo et date de l'interaction la plus récente
+  relations?: ProfileRelation[]; interacted_at?: string | null;
 }
 export interface QuizOption { label: string; tag: string }
 export interface QuizQuestion { question: string; options: QuizOption[] }
@@ -113,3 +115,19 @@ export interface VizPoints {
   projection_id: number; n: number; dims: number; ids: string[]; x: number[]; y: number[];
   cluster: number[]; stars: number[]; lang: number[]; year: number[];
 }
+
+// --- Profils GitHub (ingérés par le collecteur à la demande d'un admin) ---
+export type ProfileRelation = 'starred' | 'owned' | 'watching';
+// GET /profiles/{login} de l'API principale : profil synchronisé et nombre de repos par lien (total = repos distincts)
+export interface ProfileInfo {
+  login: string; display_name: string | null; avatar_url: string | null; html_url: string | null; synced_at: string | null;
+  repos: Record<ProfileRelation, number> & { total: number };
+}
+// Demande de synchronisation (table profiles.requests), vue par l'analyzer
+export interface ProfileRequest {
+  id: number; login: string; status: 'pending' | 'running' | 'done' | 'failed'; n_repos: number | null; message: string | null;
+  requested_by?: string | null; requested_at?: string | null; finished_at?: string | null;
+}
+// GET /profiles/{login} de l'analyzer : profil (si synchronisé) et dernière demande
+export interface AnalyzerProfileState { login: string; profile: Omit<ProfileInfo, 'repos'> | null; request: ProfileRequest | null }
+export interface KnownProfile { login: string; display_name: string | null; n_repos: number }

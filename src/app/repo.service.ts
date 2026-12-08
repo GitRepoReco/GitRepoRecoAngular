@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, delay, map, forkJoin, switchMap, catchError } from 'rxjs';
 import { API_BASE_URL, TRENDING_LIMIT, GITHUB_API, TEAM_USERS, TEAM_EXTRA_ORGS, TEAM_EXCLUDE_FORKS, TEAM_LIMIT, TEAM_CACHE_MS } from './api.config';
-import { QuizQuestion, QuizResult, Repository } from './models';
+import { ProfileInfo, QuizQuestion, QuizResult, Repository } from './models';
 
 type Seed = [string, string, string, string, string[], string];
 
@@ -71,6 +71,16 @@ export class RepoService {
   trending(limit = TRENDING_LIMIT): Observable<Repository[]> {
     return this.http
       .get<{ items: Repository[] }>(`${API_BASE_URL}/repositories/top`, { params: { limit } })
+      .pipe(map(res => res.items));
+  }
+  // Profil GitHub synchronisé : { login, display_name, avatar_url, html_url, synced_at, repos: { starred, owned, watching, total } }.
+  // 404 = pas (encore) synchronisé, 503 = base pas à jour : les erreurs HTTP sont propagées, c'est l'appelant qui les interprète.
+  profile(login: string): Observable<ProfileInfo> {
+    return this.http.get<ProfileInfo>(`${API_BASE_URL}/profiles/${encodeURIComponent(login)}`);
+  }
+  // Repos du profil (mêmes champs que /repositories/top + `relations` et `interacted_at`), les plus récents d'abord. Réponse : { items }.
+  profileRepos(login: string, limit = 100): Observable<Repository[]> {
+    return this.http.get<{ items: Repository[] }>(`${API_BASE_URL}/profiles/${encodeURIComponent(login)}/repositories`, { params: { limit } })
       .pipe(map(res => res.items));
   }
   collaborative(): Observable<Repository[]> { return of(this.build(7)).pipe(delay(200)); }

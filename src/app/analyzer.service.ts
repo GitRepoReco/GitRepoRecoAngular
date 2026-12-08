@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ANALYZER_BASE_URL } from './api.config';
 import { describeError } from './analyzer-errors';
-import { AnalyzerHealth, AnalyzerJob, AnalyzerOverview, AnalyzerStatus, DriftHistoryItem, DriftRun, Loaded, MetricPoint, VizClusters, VizPoints, VizStatus } from './models';
+import { AnalyzerHealth, AnalyzerJob, AnalyzerOverview, AnalyzerProfileState, AnalyzerStatus, DriftHistoryItem, DriftRun, KnownProfile, Loaded, MetricPoint, ProfileRequest, VizClusters, VizPoints, VizStatus } from './models';
 import { formatUptime } from './time.util';
 
 const B = ANALYZER_BASE_URL;
@@ -86,6 +86,18 @@ export class AnalyzerService {
     return loaded(this.http.get<{ names: string[] }>(`${B}/viz/names`).pipe(map(r => r.names)), 'GET /viz/names');
   }
   startProjection(): Observable<AnalyzerJob> { return this.http.post<AnalyzerJob>(`${B}/viz/projection`, {}).pipe(map(unwrapJob)); }
+
+  // --- Profils GitHub : l'analyzer crée la demande (admin) et en donne l'état ; le collecteur fait le travail ---
+  // Les erreurs HTTP sont propagées telles quelles (404 = ni profil ni demande) : c'est le composant qui les interprète.
+  profileState(login: string): Observable<AnalyzerProfileState> { return this.http.get<AnalyzerProfileState>(`${B}/profiles/${encodeURIComponent(login)}`); }
+  requestProfile(login: string): Observable<{ login: string; created: boolean; request: ProfileRequest }> {
+    return this.http.post<{ login: string; created: boolean; request: ProfileRequest }>(`${B}/profiles`, { login });
+  }
+  // Profils déjà synchronisés (pour les proposer en un clic) ; liste vide si l'analyzer ne répond pas.
+  knownProfiles(): Observable<KnownProfile[]> {
+    return this.http.get<{ items: KnownProfile[] }>(`${B}/profiles`, { params: { limit: 50 } })
+      .pipe(map(r => r.items ?? []), catchError(() => of([] as KnownProfile[])));
+  }
 
   job(id: number | string): Observable<AnalyzerJob> { return this.http.get<AnalyzerJob>(`${B}/jobs/${id}`).pipe(map(unwrapJob)); }
 

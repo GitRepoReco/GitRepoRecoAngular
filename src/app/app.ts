@@ -8,11 +8,12 @@ import { RepoRow } from './repo-row';
 import { TwinSearch } from './twin-search';
 import { Quiz } from './quiz';
 import { AuthModal } from './auth-modal';
+import { ProfileSection } from './profile-section';
 import { AuthService } from './auth.service';
 
 interface Row { title: string; subtitle: string; repos: Repository[] }
 
-@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
+@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, ProfileSection, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
 export class App {
   private api = inject(RepoService);
   private router = inject(Router);
