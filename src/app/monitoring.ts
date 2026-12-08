@@ -5,7 +5,7 @@ import { describeError } from './analyzer-errors';
 import { AuthService } from './auth.service';
 import { AnalyzerJob, AnalyzerStatus, DriftHistoryItem, DriftMetric, DriftRun, Loaded, MetricPoint } from './models';
 import { parseUtc } from './time.util';
-import { SCOPE_INFO, metricInfo } from './metric-info';
+import { SCOPE_INFO, metricInfo, translateNote } from './metric-info';
 
 const POLL_MS = 3000;
 const POLL_MAX = 200; // ~10 min, puis on arrête d'interroger (le job continue côté analyzer)
@@ -308,7 +308,7 @@ export class Monitoring {
   summary = computed(() => this.run()?.summary ?? null);
   overall = computed(() => this.summary()?.overall ?? null);
   counts = computed(() => this.summary()?.counts ?? null);
-  interpretation = computed(() => (this.summary()?.interpretation ?? []).filter(l => typeof l === 'string' && l.trim()));
+  interpretation = computed(() => (this.summary()?.interpretation ?? []).filter(l => typeof l === 'string' && l.trim()).map(translateNote));
   groups = computed(() => {
     const by = new Map<string, DriftMetric[]>();
     for (const m of this.run()?.metrics ?? []) by.set(m.scope, [...(by.get(m.scope) ?? []), m]);

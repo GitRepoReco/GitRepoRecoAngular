@@ -68,3 +68,18 @@ export function metricInfo(name: string, value?: number | null): string {
     default: return `Jensen–Shannon divergence on ${f}: how different the share per category is (0 = same mix, 1 = completely different).`;
   }
 }
+
+// L'analyzer écrit ses phrases d'interprétation en français (et les conserve telles quelles dans les anciens runs) :
+// on les affiche en anglais, comme le reste du site. Une phrase inconnue est affichée telle quelle.
+const NOTES: [string, string][] = [
+  ['Encodeur modifié', 'Encoder changed: identical texts now give different vectors. The rest of the results cannot be read as data drift; rebuild the baseline.'],
+  ['Les embeddings diffèrent de la référence, mais plus', 'Embeddings differ from the reference, but not at equal popularity (stars): most likely a popularity mix effect from the collector, not a change of content.'],
+  ['Dérive des embeddings confirmée', 'Embedding drift confirmed at equal popularity: the content of the repos is changing.'],
+  ['Un groupe dense de repos hors référence', 'A dense group of out-of-reference repos is appearing: a new emerging subject (see the details).'],
+  ['Les entrées brutes', 'The raw inputs (languages, stars, README length…) have changed.'],
+  ['Les recommandations des repos-sondes', 'Recommendations for the probe repos moved noticeably compared to the baseline.'],
+  ['Problème de couverture', 'Coverage problem: some repos have no embedding (yet), which points to an encoder delay or outage.'],
+];
+export function translateNote(line: string): string {
+  return NOTES.find(([fr]) => line.startsWith(fr))?.[1] ?? line;
+}
