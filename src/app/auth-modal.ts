@@ -1,5 +1,5 @@
 import { Component, HostListener, computed, inject, signal } from '@angular/core';
-import { PASSWORD_MAX, PASSWORD_MIN, USERNAME_PATTERN } from './api.config';
+import { PASSWORD_MAX, PASSWORD_MIN, REGISTER_TOKEN_ADMIN, USERNAME_PATTERN } from './api.config';
 import { describeError } from './analyzer-errors';
 import { AuthService } from './auth.service';
 
@@ -8,9 +8,9 @@ import { AuthService } from './auth.service';
   selector: 'app-auth-modal',
   template: `
     @if (auth.modalMode(); as mode) {
-      <div class="backdrop" (click)="close()">
-        <div class="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
-          <button class="close" (click)="close()" aria-label="Fermer">✕</button>
+      <div class="auth-backdrop" (click)="close()">
+        <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
+          <button class="auth-close" type="button" (click)="close()" aria-label="Fermer">✕</button>
           <div class="auth-tabs" role="tablist">
             <button role="tab" [class.active]="mode === 'login'" [attr.aria-selected]="mode === 'login'" (click)="switchTo('login')">Login</button>
             <button role="tab" [class.active]="mode === 'register'" [attr.aria-selected]="mode === 'register'" (click)="switchTo('register')">Create account</button>
@@ -20,7 +20,7 @@ import { AuthService } from './auth.service';
             <p class="auth-hint">
               {{ mode === 'login'
                 ? 'An account is needed to interact with the analyzer (run analyses, create a baseline).'
-                : 'Accounts are viewers by default. The registration token is required.' }}
+                : 'The registration token sets the account role (viewer or administrator).' }}
             </p>
 
             <label>Login
@@ -78,7 +78,15 @@ export class AuthModal {
     this.error.set(null);
     const call = mode === 'login' ? this.auth.login(username, password) : this.auth.register(username, password, this.token());
     call.subscribe({
-      next: () => { this.busy.set(false); this.close(); },
+      next: user => {
+        this.busy.set(false);
+        // Jeton admin accepté par le site mais compte créé « viewer » : l'analyzer n'a pas (encore) le jeton admin configuré.
+        if (mode === 'register' && this.token().trim() === REGISTER_TOKEN_ADMIN && user.role !== 'admin') {
+          this.error.set('Account created and signed in, but as viewer: the analyzer does not know the admin token yet (REGISTRATION_TOKEN_ADMIN).');
+          return;
+        }
+        this.close();
+      },
       error: err => {
         this.busy.set(false);
         // Inscription réussie mais connexion échouée : on bascule sur l'onglet Login pour réessayer.

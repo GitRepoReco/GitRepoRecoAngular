@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, Injector, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, tap, throwError } from 'rxjs';
-import { ANALYZER_BASE_URL, REGISTER_TOKEN } from './api.config';
+import { ANALYZER_BASE_URL, REGISTER_TOKEN_ADMIN, REGISTER_TOKENS_VIEWER } from './api.config';
 import { AuthUser } from './models';
 
 interface LoginResponse { access_token: string; token_type: string; expires_in?: number; user: AuthUser }
@@ -42,10 +42,14 @@ export class AuthService {
     );
   }
 
-  // Le jeton d'inscription est vérifié ici (côté navigateur) puis seuls login + mot de passe partent vers l'analyzer.
+  // Le jeton d'inscription est d'abord contrôlé ici (retour immédiat), puis envoyé à l'analyzer avec login + mot de passe :
+  // c'est l'analyzer qui fixe le rôle (jeton admin => administrateur, jeton viewer => viewer).
   register(username: string, password: string, token: string): Observable<AuthUser> {
-    if (token.trim() !== REGISTER_TOKEN) return throwError(() => ({ status: 403, error: { detail: 'Invalid registration token.' } }));
-    return this.http.post<AuthUser>(`${ANALYZER_BASE_URL}/auth/register`, { username, password }).pipe(
+    const t = token.trim();
+    if (t !== REGISTER_TOKEN_ADMIN && !REGISTER_TOKENS_VIEWER.includes(t)) {
+      return throwError(() => ({ status: 403, error: { detail: 'Invalid registration token.' } }));
+    }
+    return this.http.post<AuthUser>(`${ANALYZER_BASE_URL}/auth/register`, { username, password, token: t }).pipe(
       switchMap(() => this.login(username, password)),
     );
   }

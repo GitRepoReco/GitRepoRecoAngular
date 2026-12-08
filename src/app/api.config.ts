@@ -9,9 +9,11 @@ export const TRENDING_LIMIT = 20;
 // Même principe que l'API principale : en dev (ng serve, y compris dans le conteneur qui lance `npm start`), le proxy
 // de proxy.conf.json relaie /analyzer-api vers l'analyzer (pas de CORS) ; sinon appel direct (origine à autoriser via CORS_ORIGINS côté analyzer).
 export const ANALYZER_BASE_URL = isDevMode() ? '/analyzer-api' : 'https://analyzer.gitreporeco.duckdns.org';
-// Jeton exigé à la création d'un compte depuis le site. Écrit en dur et visible dans le dépôt : il ne sert qu'à écarter les bots
-// et les inscriptions « au hasard » depuis le formulaire, ce n'est PAS une protection de l'API (appelable directement).
-export const REGISTER_TOKEN = 'MMLAccesToken';
+// Jetons exigés à la création d'un compte depuis le site : ils fixent le rôle. Écrits en dur et visibles dans le dépôt : ils servent à
+// écarter les bots et les inscriptions « au hasard » ; ce n'est pas une protection forte. Ils sont envoyés à l'analyzer, qui doit
+// connaître les mêmes valeurs (variables REGISTRATION_TOKEN_ADMIN / REGISTRATION_TOKEN_VIEWER) pour attribuer le rôle.
+export const REGISTER_TOKEN_ADMIN = 'MMLAccessTokenAdmin';
+export const REGISTER_TOKENS_VIEWER = ['MMLAccessToken', 'MMLAccesToken']; // les deux orthographes sont acceptées
 // Contraintes de /auth/register côté analyzer (reprises pour valider le formulaire avant l'envoi).
 export const USERNAME_PATTERN = /^[A-Za-z0-9_.-]{3,32}$/;
 export const PASSWORD_MIN = 10;
