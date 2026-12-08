@@ -5,6 +5,7 @@ import { describeError } from './analyzer-errors';
 import { AuthService } from './auth.service';
 import { AnalyzerJob, AnalyzerStatus, DriftHistoryItem, DriftMetric, DriftRun, Loaded, MetricPoint } from './models';
 import { parseUtc } from './time.util';
+import { SCOPE_INFO, metricInfo } from './metric-info';
 
 const POLL_MS = 3000;
 const POLL_MAX = 200; // ~10 min, puis on arrête d'interroger (le job continue côté analyzer)
@@ -160,7 +161,8 @@ const loading = <T>(): Loaded<T> => ({ state: 'loading', data: null, message: nu
 
       @if (run(); as r) {
         <div class="ops-section">
-          <h2>Metrics <small class="ops-card-meta">analysis #{{ r.id }} · click a row for its history</small></h2>
+          <h2>Metrics <small class="ops-card-meta">analysis #{{ r.id }} · click a row for its history, ▾ for its explanation</small></h2>
+          <div class="ops-actions"><button class="ops-btn ghost" (click)="toggleAll()">{{ expanded().size ? 'Hide all explanations' : 'Show all explanations' }}</button></div>
           @if (groups().length === 0) {
             <p class="ops-empty">This analysis has no metrics.</p>
           } @else {
@@ -168,7 +170,9 @@ const loading = <T>(): Loaded<T> => ({ state: 'loading', data: null, message: nu
               @for (g of groups(); track g.scope) {
                 <details class="ops-panel" [open]="g.bad">
                   <summary>
-                    <span class="ops-panel-title">{{ g.scope }} <small>{{ g.metrics.length }} metrics</small></span>
+                    <span class="ops-panel-title">{{ g.scope }} <small>{{ g.metrics.length }} metrics</small>
+                      @if (scopeInfo(g.scope); as t) { <span class="ops-panel-desc">{{ t }}</span> }
+                    </span>
                     <span [class]="'ops-badge ' + badge(g.worst)">{{ g.worst }}</span>
                   </summary>
                   <div class="ops-scroll">
@@ -178,12 +182,16 @@ const loading = <T>(): Loaded<T> => ({ state: 'loading', data: null, message: nu
                         @for (m of g.metrics; track m.name) {
                           <tr class="ops-row" [class.selected]="isPicked(m)" tabindex="0" (click)="pick(m)" (keydown.enter)="pick(m)"
                               [title]="details(m)">
-                            <td class="mono">{{ m.name }}</td>
+                            <td class="mono"><button class="ops-chev" type="button" [class.open]="isOpen(m)" [attr.aria-expanded]="isOpen(m)"
+                                aria-label="Explain this metric" (click)="toggle(m); $event.stopPropagation()" (keydown.enter)="$event.stopPropagation()">▾</button>{{ m.name }}</td>
                             <td>{{ num(m.value) }}</td>
                             <td>{{ num(m.null_mean) }}@if (m.null_std != null) { <small class="ops-card-meta"> ± {{ num(m.null_std) }}</small> }</td>
                             <td>{{ m.z_score != null ? m.z_score.toFixed(2) : '—' }}</td>
                             <td><span [class]="'ops-badge ' + badge(m.status)">{{ m.status }}</span></td>
                           </tr>
+                          @if (isOpen(m)) {
+                            <tr class="ops-explain"><td colspan="5">{{ info(m) }}</td></tr>
+                          }
                         }
                       </tbody>
                     </table>
@@ -372,6 +380,20 @@ export class Monitoring {
   }
   clearPick() { this.picked.set(null); }
   isPicked(m: DriftMetric) { const p = this.picked(); return !!p && p.scope === m.scope && p.name === m.name; }
+
+  // --- Explications des métriques (flèche ▾ sous chaque métrique)
+  expanded = signal<ReadonlySet<string>>(new Set());
+  private key(m: DriftMetric) { return `${m.scope}/${m.name}`; }
+  isOpen(m: DriftMetric) { return this.expanded().has(this.key(m)); }
+  toggle(m: DriftMetric) {
+    const next = new Set(this.expanded());
+    const k = this.key(m);
+    if (!next.delete(k)) next.add(k);
+    this.expanded.set(next);
+  }
+  toggleAll() { this.expanded.set(this.expanded().size ? new Set() : new Set((this.run()?.metrics ?? []).map(m => this.key(m)))); }
+  scopeInfo(scope: string) { return SCOPE_INFO[scope] ?? ''; }
+  info(m: DriftMetric) { return metricInfo(m.name, m.value); }
 
   // --- Actions
   run_(kind: 'analyze' | 'baseline') {
