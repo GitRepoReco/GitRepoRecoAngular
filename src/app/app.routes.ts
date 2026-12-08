@@ -5,5 +5,6 @@ export const routes: Routes = [
   { path: '', pathMatch: 'full', title: 'Reporeco', children: [] },
   { path: 'monitoring', title: 'Monitoring · Reporeco', loadComponent: () => import('./monitoring').then(m => m.Monitoring) },
   { path: 'dashboard', title: 'Dashboard · Reporeco', loadComponent: () => import('./dashboard').then(m => m.Dashboard) },
+  { path: 'visualize', title: 'Visualize · Reporeco', loadComponent: () => import('./visualize').then(m => m.Visualize) },
   { path: '**', redirectTo: '' },
 ];

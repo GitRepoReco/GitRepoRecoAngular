@@ -1,0 +1,132 @@
+<section class="ops-page viz-page">
+  <div class="ops-head">
+    <div>
+      <h1>Visualize</h1>
+      <p class="ops-sub">Map of all repositories: each point is a repo, placed by the similarity of its embedding (UMAP). Colors show the clusters of the baseline.</p>
+    </div>
+    <div class="ops-actions">
+      @if (auth.isAdmin()) {
+        <button class="ops-btn ghost" (click)="compute()" [disabled]="acting() || jobRunning()">
+          {{ jobRunning() ? 'Computing…' : projection() ? 'Recompute projection' : 'Compute projection' }}
+        </button>
+      }
+    </div>
+  </div>
+
+  @if (actionError(); as e) { <p class="ops-notice">{{ e }}</p> }
+  @if (job(); as j) {
+    <div class="ops-job">
+      <span [class]="'ops-badge ' + (j.status === 'completed' ? 'up' : j.status === 'running' ? 'checking' : j.status === 'refused' ? 'warn' : 'down')">{{ j.status }}</span>
+      <span><b>projection</b> #{{ j.id }}</span>
+      @if (jobMessage(j); as m) { <span class="ops-card-meta">{{ m }}</span> }
+    </div>
+  }
+
+  @if (!webgl()) {
+    <p class="ops-notice">WebGL is not available in this browser: the map cannot be displayed.</p>
+  }
+
+  <!-- États : le canvas reste dans le DOM (le scatterplot est créé une seule fois) -->
+  @switch (status().state) {
+    @case ('loading') { <p class="ops-empty">Loading…</p> }
+    @case ('error') { <p class="ops-notice">Could not read the analyzer: {{ status().message }}</p> }
+    @case ('auth') {
+      <p class="ops-notice">The analyzer requires a login to read the visualization.
+        <button class="ops-btn ghost" (click)="auth.open('login')">Login / Register</button></p>
+    }
+    @case ('ok') {
+      @if (status().data && !status().data!.ready) {
+        <p class="ops-notice">The visualization tables are not ready yet on the database side
+          (<code>05_schema_analyzer_viz.sql</code> not applied by GitRepoSetup). {{ status().data!.problems.join(' · ') }}</p>
+      } @else if (!projection() && !jobRunning()) {
+        <p class="ops-empty">No projection yet.
+          @if (auth.isAdmin()) { Use “Compute projection” above (a few minutes). } @else { An administrator must compute it first. }</p>
+      }
+    }
+  }
+  @if (loadError(); as e) { <p class="ops-notice">{{ e }}</p> }
+
+  @if (projection(); as pr) {
+    <div class="viz-toolbar">
+      <div class="viz-seg" role="group" aria-label="Color by">
+        <span class="viz-label">Color by</span>
+        <button [class.active]="colorMode() === 'cluster'" (click)="setMode('cluster')">Cluster</button>
+        <button [class.active]="colorMode() === 'language'" (click)="setMode('language')">Language</button>
+        <button [class.active]="colorMode() === 'stars'" (click)="setMode('stars')">Stars</button>
+        <button [class.active]="colorMode() === 'year'" (click)="setMode('year')">Created</button>
+      </div>
+      <div class="viz-search">
+        <input type="search" placeholder="Find a repo (owner/name)…" [value]="query()" (input)="query.set($any($event.target).value)"
+          [disabled]="!names()" [attr.aria-label]="'Search a repository'">
+        @if (searchResults().length) {
+          <ul class="viz-results">
+            @for (i of searchResults(); track i) { <li><button type="button" (click)="pickResult(i)">{{ names()![i] }}</button></li> }
+          </ul>
+        }
+      </div>
+      <label class="viz-check"><input type="checkbox" [checked]="showLabels()" (change)="showLabels.set($any($event.target).checked)"> Cluster names</label>
+      <button class="ops-btn ghost" (click)="resetView()">Reset view</button>
+    </div>
+    <p class="ops-card-meta viz-meta">
+      Projection #{{ pr.id }} · {{ pr.n_points | number }} repos · UMAP {{ pr.n_components }}D · {{ pr.n_clusters }} clusters ·
+      computed {{ date(pr.created_at) | date: 'dd/MM/yy HH:mm' }}@if (pr.sampled) { · sampled }
+      · scroll to zoom, drag to pan, long-press and drag to select an area.
+    </p>
+  }
+
+  <div class="viz-layout" [hidden]="!projection()">
+    <div class="viz-stage" #stage>
+      <canvas #canvas class="viz-canvas"></canvas>
+      @if (loading()) { <div class="viz-loading">Loading {{ projection()?.n_points | number }} points…</div> }
+
+      @for (l of labels(); track l.cluster) {
+        <span class="viz-label-tag" [style.left.px]="l.x" [style.top.px]="l.y" (click)="focusCluster(l.cluster)">{{ l.text }}</span>
+      }
+      @if (hoverInfo(); as h) {
+        <div class="viz-tip" [style.left.px]="h.x" [style.top.px]="h.y">
+          <b>{{ h.name }}</b>
+          <span>★ {{ h.stars | number }} · {{ h.language }}@if (h.year) { · {{ h.year }} }</span>
+          @if (h.cluster) { <span class="viz-tip-cl">{{ h.cluster.label }}</span> }
+        </div>
+      }
+    </div>
+
+    <aside class="viz-side">
+      @if (detailInfo(); as d) {
+        <div class="viz-card">
+          <div class="viz-card-head"><b>{{ d.name }}</b><button class="viz-x" (click)="clearSelection()" aria-label="Clear selection">✕</button></div>
+          <div class="viz-kv"><span>Stars</span><b>{{ d.stars | number }}</b></div>
+          <div class="viz-kv"><span>Language</span><b>{{ d.language }}</b></div>
+          @if (d.year) { <div class="viz-kv"><span>Created</span><b>{{ d.year }}</b></div> }
+          @if (d.cluster) { <div class="viz-kv"><span>Cluster</span><b>{{ d.cluster.label }}</b></div> }
+          @if (d.github) { <a class="viz-link" [href]="d.github" target="_blank" rel="noopener">Open on GitHub ↗</a> }
+        </div>
+      } @else if (group(); as g) {
+        <div class="viz-card">
+          <div class="viz-card-head"><b>{{ g.n | number }} repos selected</b><button class="viz-x" (click)="clearSelection()" aria-label="Clear selection">✕</button></div>
+          <div class="viz-sub">Clusters</div>
+          @for (c of g.clusters; track c.label) { <div class="viz-kv"><span>{{ c.label }}</span><b>{{ c.n | number }}</b></div> }
+          <div class="viz-sub">Languages</div>
+          @for (c of g.languages; track c.label) { <div class="viz-kv"><span>{{ c.label }}</span><b>{{ c.n | number }}</b></div> }
+        </div>
+      }
+
+      <div class="viz-legend">
+        @if (colorMode() === 'cluster' || colorMode() === 'language') {
+          <div class="viz-sub">{{ colorMode() === 'cluster' ? 'Clusters' : 'Languages' }} <small>(click to zoom)</small></div>
+          <ul>
+            @for (it of legend(); track it.id) {
+              <li><button type="button" (click)="pickLegend(it)" [title]="it.label">
+                <i [style.background]="it.color"></i><span>{{ it.label }}</span><small>{{ it.n | number }}</small>
+              </button></li>
+            }
+          </ul>
+        } @else {
+          <div class="viz-sub">{{ colorMode() === 'stars' ? 'Stars (log scale)' : 'Creation year' }}</div>
+          <div class="viz-ramp" [style.background]="rampCss"></div>
+          <div class="viz-ramp-lab"><span>{{ rangeMin() | number: '1.0-0' }}</span><span>{{ rangeMax() | number: '1.0-0' }}</span></div>
+        }
+      </div>
+    </aside>
+  </div>
+</section>

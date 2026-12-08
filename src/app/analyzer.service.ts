@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 import { ANALYZER_BASE_URL } from './api.config';
 import { describeError } from './analyzer-errors';
-import { AnalyzerHealth, AnalyzerJob, AnalyzerOverview, AnalyzerStatus, DriftHistoryItem, DriftRun, Loaded, MetricPoint } from './models';
+import { AnalyzerHealth, AnalyzerJob, AnalyzerOverview, AnalyzerStatus, DriftHistoryItem, DriftRun, Loaded, MetricPoint, VizClusters, VizPoints, VizStatus } from './models';
 import { formatUptime } from './time.util';
 
 const B = ANALYZER_BASE_URL;
@@ -77,6 +77,15 @@ export class AnalyzerService {
     return loaded(this.http.get<{ items?: AnalyzerJob[]; jobs?: AnalyzerJob[] } | AnalyzerJob[]>(`${B}/jobs`)
       .pipe(map(r => (Array.isArray(r) ? r : r.items ?? r.jobs ?? []))), 'GET /jobs');
   }
+
+  // --- Visualisation (projection UMAP) ---
+  vizStatus(): Observable<Loaded<VizStatus>> { return loaded(this.http.get<VizStatus>(`${B}/viz/status`), 'GET /viz/status'); }
+  vizClusters(): Observable<Loaded<VizClusters>> { return loaded(this.http.get<VizClusters>(`${B}/viz/clusters`), 'GET /viz/clusters'); }
+  vizPoints(): Observable<Loaded<VizPoints>> { return loaded(this.http.get<VizPoints>(`${B}/viz/points`), 'GET /viz/points'); }
+  vizNames(): Observable<Loaded<string[]>> {
+    return loaded(this.http.get<{ names: string[] }>(`${B}/viz/names`).pipe(map(r => r.names)), 'GET /viz/names');
+  }
+  startProjection(): Observable<AnalyzerJob> { return this.http.post<AnalyzerJob>(`${B}/viz/projection`, {}).pipe(map(unwrapJob)); }
 
   job(id: number | string): Observable<AnalyzerJob> { return this.http.get<AnalyzerJob>(`${B}/jobs/${id}`).pipe(map(unwrapJob)); }
 

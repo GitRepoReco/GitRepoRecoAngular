@@ -95,3 +95,21 @@ export interface MetricPoint {
 export interface AnalyzerJob { id: number | string; status: string; kind?: string | null; [k: string]: any }
 
 export interface AuthUser { id: number; username: string; role: string }
+
+// --- Visualisation (projection UMAP des embeddings, GET /viz/*) ---
+export interface VizStatus {
+  ready: boolean; problems: string[]; current_job?: Rec | null;
+  projection: { id: number; created_at: string; n_points: number; n_components: number; n_clusters: number; duration_s?: number; sampled?: boolean } | null;
+}
+export interface VizCluster {
+  cluster: number; n: number; x: number; y: number; label: string; top_topics: string[]; top_languages: string[]; examples: string[];
+}
+export interface VizClusters {
+  projection_id: number; created_at: string; dims: number; n_points: number; clusters: VizCluster[]; languages: string[];
+  bounds?: { min: number[]; max: number[] }; sampled?: boolean;
+}
+// Colonnes alignées : le point i a pour id ids[i], position (x[i], y[i]), cluster cluster[i], lang[i] = indice dans VizClusters.languages
+export interface VizPoints {
+  projection_id: number; n: number; dims: number; ids: string[]; x: number[]; y: number[];
+  cluster: number[]; stars: number[]; lang: number[]; year: number[];
+}
