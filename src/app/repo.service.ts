@@ -31,7 +31,7 @@ interface GhRepo {
 }
 
 // Couleurs GitHub des langages les plus courants (l'API REST ne les fournit pas)
-const LANG_COLORS: Record<string, string> = {
+export const LANG_COLORS: Record<string, string> = {
   Python: '#3572A5', TypeScript: '#3178c6', JavaScript: '#f1e05a', Java: '#b07219', 'C++': '#f34b7d', C: '#555555',
   'C#': '#178600', Go: '#00ADD8', Rust: '#dea584', HTML: '#e34c26', CSS: '#563d7c', SCSS: '#c6538c', Shell: '#89e051',
   'Jupyter Notebook': '#DA5B0B', SQL: '#e38c00', Dockerfile: '#384d54', Kotlin: '#A97BFF', Swift: '#F05138',
@@ -103,6 +103,12 @@ export class RepoService {
         return repos;
       }),
     );
+  }
+
+  /** Fiche complète d'un repo via l'API GitHub publique (null si indisponible : quota, repo supprimé…). */
+  githubRepo(fullName: string): Observable<Repository | null> {
+    return this.http.get<GhRepo>(`${GITHUB_API}/repos/${fullName}`)
+      .pipe(map(r => this.fromGithub(r)), catchError(() => of(null)));
   }
 
   private fromGithub(r: GhRepo): Repository {

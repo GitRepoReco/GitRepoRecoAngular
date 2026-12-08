@@ -139,3 +139,6 @@ h2{margin:0 0 .25rem}
 .viz-ramp{height:12px;border-radius:99px}
 .viz-ramp-lab{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:.3rem}
 @media (max-width:900px){.viz-layout{grid-template-columns:1fr}.viz-side{max-height:none}}
+
+.viz-pick{position:relative;display:grid;gap:.4rem;justify-items:center;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:.8rem .9rem;.viz-kv{width:100%}}
+.viz-pick-x{position:absolute;top:.4rem;right:.6rem;z-index:3;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}

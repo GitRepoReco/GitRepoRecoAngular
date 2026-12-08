@@ -83,3 +83,21 @@ const NOTES: [string, string][] = [
 export function translateNote(line: string): string {
   return NOTES.find(([fr]) => line.startsWith(fr))?.[1] ?? line;
 }
+
+// Messages de progression / résultat des jobs (écrits en français par l'analyzer) -> anglais. Inconnu : tel quel.
+const JOB_RULES: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^(\d+) repos à projeter/, m => `${m[1]} repos to project`],
+  [/^calcul UMAP/, () => 'computing UMAP'],
+  [/^enregistrement/, () => 'saving'],
+  [/^Projection #(\d+) enregistrée\.?/, m => `Projection #${m[1]} saved.`],
+  [/^Baseline #(\d+) « (.*) » activée\.?/, m => `Baseline #${m[1]} “${m[2]}” activated.`],
+  [/^Aucune baseline active/, () => 'No active baseline: create one first (New baseline) once the corpus is encoded.'],
+  [/^(\d+) embeddings : minimum (\d+)/, m => `${m[1]} embeddings: at least ${m[2]} are needed for a projection.`],
+  [/^(\d+) embeddings lisibles : minimum (\d+)/, m => `${m[1]} readable embeddings: at least ${m[2]} are needed for a projection.`],
+  [/^Base non prête/, () => 'Database not ready for the analysis.'],
+  [/^Tables de visualisation absentes/, () => 'Visualization tables missing: apply 05_schema_analyzer_viz.sql (GitRepoSetup).'],
+];
+export function translateJobMessage(msg: string): string {
+  for (const [re, f] of JOB_RULES) { const m = msg.match(re); if (m) return f(m); }
+  return msg;
+}

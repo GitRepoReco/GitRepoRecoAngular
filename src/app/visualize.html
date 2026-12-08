@@ -93,13 +93,11 @@
 
     <aside class="viz-side">
       @if (detailInfo(); as d) {
-        <div class="viz-card">
-          <div class="viz-card-head"><b>{{ d.name }}</b><button class="viz-x" (click)="clearSelection()" aria-label="Clear selection">✕</button></div>
-          <div class="viz-kv"><span>Stars</span><b>{{ d.stars | number }}</b></div>
-          <div class="viz-kv"><span>Language</span><b>{{ d.language }}</b></div>
-          @if (d.year) { <div class="viz-kv"><span>Created</span><b>{{ d.year }}</b></div> }
+        <div class="viz-pick">
+          <button class="viz-x viz-pick-x" (click)="clearSelection()" aria-label="Clear selection">✕</button>
+          @if (card(); as c) { <repo-card [repo]="c" (open)="openCard($event)" /> }
+          <div class="viz-kv"><span>Created</span><b>{{ d.year ?? '—' }}</b></div>
           @if (d.cluster) { <div class="viz-kv"><span>Cluster</span><b>{{ d.cluster.label }}</b></div> }
-          @if (d.github) { <a class="viz-link" [href]="d.github" target="_blank" rel="noopener">Open on GitHub ↗</a> }
         </div>
       } @else if (group(); as g) {
         <div class="viz-card">
@@ -124,7 +122,7 @@
         } @else {
           <div class="viz-sub">{{ colorMode() === 'stars' ? 'Stars (log scale)' : 'Creation year' }}</div>
           <div class="viz-ramp" [style.background]="rampCss"></div>
-          <div class="viz-ramp-lab"><span>{{ rangeMin() | number: '1.0-0' }}</span><span>{{ rangeMax() | number: '1.0-0' }}</span></div>
+          <div class="viz-ramp-lab"><span>{{ colorMode() === 'year' ? rangeMin() : (rangeMin() | number: '1.0-0') }}</span><span>{{ colorMode() === 'year' ? rangeMax() : (rangeMax() | number: '1.0-0') }}</span></div>
         }
       </div>
     </aside>

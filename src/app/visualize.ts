@@ -7,6 +7,10 @@ import { describeError } from './analyzer-errors';
 import { AuthService } from './auth.service';
 import { AnalyzerJob, Loaded, VizClusters, VizPoints, VizStatus } from './models';
 import { parseUtc } from './time.util';
+import { translateJobMessage } from './metric-info';
+import { RepoService, LANG_COLORS } from './repo.service';
+import { RepoCard } from './repo-card';
+import { Repository } from './models';
 
 type ColorMode = 'cluster' | 'language' | 'stars' | 'year';
 type Rgba = [number, number, number, number];
@@ -43,11 +47,12 @@ interface LegendItem { id: number; label: string; n: number; color: string }
 
 @Component({
   selector: 'app-visualize',
-  imports: [DatePipe, DecimalPipe],
+  imports: [DatePipe, DecimalPipe, RepoCard],
   templateUrl: './visualize.html',
 })
 export class Visualize implements AfterViewInit {
   private api = inject(AnalyzerService);
+  private repos = inject(RepoService);
   auth = inject(AuthService);
   private destroyRef = inject(DestroyRef);
 
@@ -122,6 +127,15 @@ export class Visualize implements AfterViewInit {
     effect(() => { this.auth.token(); untracked(() => { if (this.plot) this.load(); }); });
     effect(() => { this.colorMode(); untracked(() => this.applyColors()); });
     effect(() => { this.showLabels(); untracked(() => this.scheduleLabels()); });
+    effect(() => {
+      const name = this.detailInfo()?.name;
+      if (!name || !name.includes('/')) return;
+      untracked(() => {
+        if (this.ghCache.has(name)) return;
+        this.ghCache.set(name, null);
+        this.repos.githubRepo(name).subscribe(r => { this.ghCache.set(name, r); this.ghFetched.update(v => v + 1); });
+      });
+    });
   }
 
   private resizer: ResizeObserver | null = null;
@@ -339,6 +353,27 @@ export class Visualize implements AfterViewInit {
   hoverInfo = computed(() => { const h = this.hovered(); return h ? { ...h, ...this.info(h.i)! } : null; });
   detailInfo = computed(() => { const d = this.detail(); return d == null ? null : this.info(d); });
 
+  // Carte du repo sélectionné (même carte que la page Home) : données de l'analyzer tout de suite,
+  // puis enrichie par l'API GitHub publique (description, forks, avatar, topics) si elle répond.
+  private ghCache = new Map<string, Repository | null>();
+  private ghFetched = signal(0);
+  card = computed<Repository | null>(() => {
+    this.ghFetched();
+    const d = this.detailInfo();
+    if (!d) return null;
+    const gh = this.ghCache.get(d.name);
+    if (gh) return gh;
+    const [owner, ...rest] = d.name.split('/');
+    const lang = d.language && d.language !== 'other' ? d.language : null;
+    return {
+      id: d.id, name: rest.join('/') || d.name, full_name: d.name, description: d.cluster ? `Cluster: ${d.cluster.label}` : null,
+      url: `https://github.com/${d.name}`, stars: d.stars, forks: 0, language: lang, language_color: lang ? (LANG_COLORS[lang] ?? '#667') : null,
+      owner_login: owner, owner_avatar_url: `https://github.com/${owner}.png?size=160`, topics: [],
+    } as Repository;
+  });
+  openCard(r: Repository) { window.open(r.url, '_blank', 'noopener'); }
+
+
   // --- Calcul d'une nouvelle projection (administrateur) ---
   compute() {
     if (this.acting() || this.jobRunning()) return;
@@ -364,6 +399,6 @@ export class Visualize implements AfterViewInit {
     }, POLL_MS);
   }
   private stopPoll() { if (this.timer) { clearInterval(this.timer); this.timer = null; } }
-  jobMessage(j: AnalyzerJob): string | null { const m = j['message'] ?? j['error']; return typeof m === 'string' && m ? m : null; }
+  jobMessage(j: AnalyzerJob): string | null { const m = j['message'] ?? j['error']; return typeof m === 'string' && m ? translateJobMessage(m) : null; }
   date(v: string | null | undefined) { return parseUtc(v); }
 }

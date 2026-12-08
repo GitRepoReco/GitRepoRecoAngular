@@ -5,7 +5,7 @@ import { describeError } from './analyzer-errors';
 import { AuthService } from './auth.service';
 import { AnalyzerJob, AnalyzerStatus, DriftHistoryItem, DriftMetric, DriftRun, Loaded, MetricPoint } from './models';
 import { parseUtc } from './time.util';
-import { SCOPE_INFO, metricInfo, translateNote } from './metric-info';
+import { SCOPE_INFO, metricInfo, translateNote, translateJobMessage } from './metric-info';
 
 const POLL_MS = 3000;
 const POLL_MAX = 200; // ~10 min, puis on arrête d'interroger (le job continue côté analyzer)
@@ -448,7 +448,7 @@ export class Monitoring {
   jobKind(j: AnalyzerJob): string { return String(j['kind'] ?? j['type'] ?? j['job_type'] ?? 'job'); }
   jobMessage(j: AnalyzerJob): string | null {
     const m = j['message'] ?? j['error'] ?? j['detail'] ?? j['reason'] ?? j['result']?.['message'] ?? null;
-    return typeof m === 'string' && m ? m : null;
+    return typeof m === 'string' && m ? translateJobMessage(m) : null;
   }
   num(v: number | null | undefined): string {
     if (v == null || !isFinite(v)) return '—';
