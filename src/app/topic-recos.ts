@@ -62,6 +62,8 @@ export class TopicRecos {
   private topics = inject(TopicsService);
   private destroyRef = inject(DestroyRef);
   openRepo = output<Repository>();
+  // Liste affichée (vide tant qu'il n'y en a pas) : la rangée « For you » de l'accueil en tire une partie
+  listed = output<Repository[]>();
 
   login = this.topics.login;
   state = signal<State>('none');
@@ -79,12 +81,14 @@ export class TopicRecos {
   private async load(login: string | null) {
     const run = ++this.run;
     this.reco.set(null);
+    this.listed.emit([]);
     if (!login) { this.state.set('none'); return; }
     this.state.set('loading');
     try {
       const r = await firstValueFrom(this.topics.recommendations(login));
       if (run !== this.run) return;
       this.reco.set(r);
+      this.listed.emit(r.items);
       this.state.set(r.items.length ? 'ok' : 'error');
     } catch (err) {
       if (run !== this.run) return;

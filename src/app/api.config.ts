@@ -39,13 +39,15 @@ export const TEAM_CACHE_MS = 30 * 60 * 1000;
 // Chaque repo coûte 2 requêtes par rafraîchissement (runs + jobs du dernier run).
 export const PIPELINES = [
   { repo: 'GitRepoReco/GitRepoRecoAngular', label: 'Frontend' },
-  { repo: 'GitRepoReco/GitRepoSetup', label: 'Setup' },
   { repo: 'GitRepoReco/GitRepoAPI', label: 'API' },
+  { repo: 'GitRepoReco/GitRepoSetup', label: 'Database (Setup)' },
   { repo: 'GitRepoReco/GitRepoCollector', label: 'Collector' },
+  { repo: 'GitRepoReco/GitRepoRecoEncoder', label: 'Encoder' },
   { repo: 'GitRepoReco/GitRepoRecoAnalyzer', label: 'Analyzer' },
+  { repo: 'GitRepoReco/GitRepoRecoBERTopic', label: 'BERTopic' },
 ];
 export const PIPELINE_RUNS_LIMIT = 10;
 // Durée de validité du cache (localStorage, partagé entre onglets) ; le bouton Refresh ne contourne le cache qu'au-delà de PIPELINE_MIN_REFRESH_MS.
-// 5 repos x 2 requêtes toutes les 15 min = 40 requêtes/h, sous la limite de 60.
-export const PIPELINE_CACHE_MS = 15 * 60 * 1000;
+// 7 repos x 2 requêtes toutes les 20 min = 42 requêtes/h, sous la limite de 60.
+export const PIPELINE_CACHE_MS = 20 * 60 * 1000;
 export const PIPELINE_MIN_REFRESH_MS = 60 * 1000;

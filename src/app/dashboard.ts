@@ -1,7 +1,8 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { ANALYZER_BASE_URL, API_BASE_URL, PIPELINES } from './api.config';
-import { AnalyzerOverview, CollectorStatus, DatabaseStatus, HealthCheck, PipelineState, VersionInfo } from './models';
+import { ANALYZER_BASE_URL, API_BASE_URL, PIPELINES, TOPICS_BASE_URL } from './api.config';
+import { AnalyzerOverview, CollectorStatus, DatabaseStatus, DriftRun, HealthCheck, Loaded, PipelineState, TopicsHealth, TopicsOverview, VersionInfo } from './models';
+import { TopicsService } from './topics.service';
 import { AnalyzerService } from './analyzer.service';
 import { parseUtc } from './time.util';
 import { PipelinePanel } from './pipeline-panel';
@@ -17,7 +18,7 @@ const REFRESH_MS = 30_000;
       <div class="ops-head">
         <div>
           <h1>Dashboard</h1>
-          <p class="ops-sub">DevOps view: components status and CI/CD pipelines.</p>
+          <p class="ops-sub">DevOps view: components status and CI/CD pipelines (Frontend, API, Database, Collector, Encoder, Analyzer, BERTopic).</p>
         </div>
         <div class="ops-actions">
           @if (health().checkedAt; as t) { <small>Last check {{ t | date: 'HH:mm:ss' }} · auto-refresh every 30 s</small> }
@@ -178,6 +179,53 @@ const REFRESH_MS = 30_000;
         <div class="ops-card">
           <div class="ops-card-head">
             <div>
+              <div class="ops-card-title">Encoder</div>
+              <div class="ops-card-meta">GitRepoRecoEncoder · embeddings of the repositories · no healthcheck: state inferred from the embeddings table</div>
+            </div>
+            <span [class]="'ops-badge ' + encoderBadge()">{{ encoderLabel() }}</span>
+          </div>
+          @if (encoderRun().state === 'loading') {
+            <p class="ops-card-meta">Reading the latest analysis…</p>
+          } @else if (!encoderRun().data) {
+            <p class="ops-notice">{{ encoderRun().state === 'auth' ? 'The analyzer requires a login to read the encoder indicators.' : encoderRun().state === 'error' ? 'The analyzer did not answer: the encoder indicators are unavailable.' : 'No analysis yet: the encoder indicators come from the analyzer.' }}</p>
+          } @else {
+            <div class="ops-tiles">
+              <div class="ops-tile" [class.idle]="encoderMetric('quality', 'embeddings_total') === null">
+                <div class="label">Embeddings</div>
+                <div class="value">{{ fmt(encoderMetric('quality', 'embeddings_total')) }}<small> / {{ fmt(encoderMetric('quality', 'repos_total')) }} repos</small></div>
+                <div class="hint">Vectors stored vs. repositories collected</div>
+              </div>
+              <div class="ops-tile" [class.idle]="encoderMetric('quality', 'embedding_coverage') === null">
+                <div class="label">Coverage</div>
+                <div class="value">{{ pct(encoderMetric('quality', 'embedding_coverage')) }}</div>
+                <div class="hint">{{ fmt(encoderDetail('quality', 'embedding_coverage', 'missing')) }} repos waiting to be encoded</div>
+              </div>
+              <div class="ops-tile" [class.idle]="encoderMetric('quality', 'embeddings_stale_share') === null">
+                <div class="label">Out of date</div>
+                <div class="value">{{ pct(encoderMetric('quality', 'embeddings_stale_share')) }}</div>
+                <div class="hint">Repos modified since their last encoding</div>
+              </div>
+              <div class="ops-tile" [class.idle]="encoderMetric('encoder', 'same_text_changed_share') === null">
+                <div class="label">Consistency</div>
+                <div class="value">{{ encoderMetric('encoder', 'same_text_changed_share') === null ? '—' : (encoderMetric('encoder', 'same_text_changed_share') === 0 ? 'Stable' : pct(encoderMetric('encoder', 'same_text_changed_share')) + ' changed') }}</div>
+                <div class="hint">Same text must give the same vector</div>
+              </div>
+              <div class="ops-tile" [class.idle]="!encoderRun().data?.model_name">
+                <div class="label">Model</div>
+                <div class="value mono">{{ encoderRun().data?.model_name ?? '—' }}</div>
+                <div class="hint">Embedding model of the baseline</div>
+              </div>
+              <div class="ops-tile" [class.idle]="!lastEmbeddingDate()">
+                <div class="label">Last new embedding</div>
+                <div class="value">{{ lastEmbeddingDate() ? (lastEmbeddingDate() | date: 'dd/MM HH:mm') : '—' }}</div>
+                <div class="hint">Seen by the analyzer (hourly check)</div>
+              </div>
+            </div>
+          }
+        </div>
+        <div class="ops-card">
+          <div class="ops-card-head">
+            <div>
               <div class="ops-card-title">Analyzer</div>
               <div class="ops-card-meta">GitRepoAnalyzer · data drift API · {{ analyzerUrl }}</div>
             </div>
@@ -242,6 +290,53 @@ const REFRESH_MS = 30_000;
             @if (analyzer().status.state === 'auth') { <p class="ops-card-meta">Details (baseline, last analysis) require a login.</p> }
           }
         </div>
+        <div class="ops-card">
+          <div class="ops-card-head">
+            <div>
+              <div class="ops-card-title">BERTopic</div>
+              <div class="ops-card-meta">GitRepoRecoBERTopic · topic modeling API · {{ topicsUrl }}</div>
+            </div>
+            <span [class]="'ops-badge ' + topicsHealth().state">{{ topicsHealth().state === 'checking' ? 'Checking…' : topicsHealth().state === 'up' ? 'Operational' : 'Down' }}</span>
+          </div>
+          @if (topicsHealth().state === 'down') {
+            <p class="ops-notice">The topics service did not answer GET /health.</p>
+          } @else {
+            <div class="ops-tiles">
+              <div class="ops-tile">
+                <div class="label">Healthcheck</div>
+                <div class="value">{{ topicsHealth().state === 'checking' ? '…' : 'Healthy' }}</div>
+                <div class="hint">GET /health</div>
+              </div>
+              <div class="ops-tile">
+                <div class="label">Version</div>
+                <div class="value">{{ topicsHealth().state === 'checking' ? '…' : topicsVersion() ?? 'Unavailable' }}</div>
+                <div class="hint">GET /version</div>
+              </div>
+              <div class="ops-tile">
+                <div class="label">Response time</div>
+                <div class="value">{{ topicsHealth().latencyMs !== null ? topicsHealth().latencyMs + ' ms' : '—' }}</div>
+                <div class="hint">Latency of /health</div>
+              </div>
+              <div class="ops-tile" [class.idle]="!topicsHealth().activeModel">
+                <div class="label">Version in service</div>
+                <div class="value">{{ topicsHealth().activeModel ?? 'None' }}</div>
+                <div class="hint">{{ topicsOverview().data?.active_model ? topicsOverview().data!.active_model!.n_topics + ' topics' : 'Model used for recommendations' }}</div>
+              </div>
+              @if (topicsOverview().data; as o) {
+                <div class="ops-tile" [class.idle]="!o.active_model">
+                  <div class="label">Coverage</div>
+                  <div class="value">{{ o.active_model && o.n_embeddings ? ((o.active_model.n_assigned_repos / o.n_embeddings) * 100).toFixed(1) + ' %' : '—' }}</div>
+                  <div class="hint">Repositories assigned to a topic</div>
+                </div>
+                <div class="ops-tile" [class.idle]="o.job_manager !== 'active' || !o.pending_jobs.length">
+                  <div class="label">Jobs</div>
+                  <div class="value">{{ o.job_manager !== 'active' ? 'Inactive' : o.pending_jobs.length ? o.pending_jobs.length + ' pending' : 'Idle' }}</div>
+                  <div class="hint">Training / assignment / evaluation</div>
+                </div>
+              }
+            </div>
+          }
+        </div>
         </div>
       </div>
 
@@ -252,16 +347,18 @@ const REFRESH_MS = 30_000;
             <app-pipeline-panel [repo]="p.repo" [label]="p.label" [state]="pipeline()[p.repo] ?? pending" [open]="first" />
           }
         </div>
-        <small class="ops-card-meta">Source: GitHub Actions API · cached for 15 min (60 requests/hour limit without a token, 2 requests per repository)</small>
+        <small class="ops-card-meta">Source: GitHub Actions API · cached for 20 min (60 requests/hour limit without a token, 2 requests per repository)</small>
       </div>
     </section>`,
 })
 export class Dashboard {
   private status = inject(StatusService);
   private analyzerApi = inject(AnalyzerService);
+  private topicsApi = inject(TopicsService);
 
   apiUrl = API_BASE_URL;
   analyzerUrl = ANALYZER_BASE_URL.startsWith('http') ? ANALYZER_BASE_URL : 'analyzer.gitreporeco.duckdns.org';
+  topicsUrl = TOPICS_BASE_URL.startsWith('http') ? TOPICS_BASE_URL : 'topics.gitreporeco.duckdns.org';
   pipelines = PIPELINES;
   pending: PipelineState = { state: 'checking', data: null, stale: false, message: null };
 
@@ -269,11 +366,13 @@ export class Dashboard {
   private dbLoading = false;
   private collectorLoading = false;
   private analyzerLoading = false;
+  private topicsLoading = false;
+  private encoderLoading = false;
   health = signal<HealthCheck>({ state: 'checking', latencyMs: null, checkedAt: null, detail: null, uptime: null });
   db = signal<DatabaseStatus>({ state: 'checking', checkedAt: null, latencyMs: null, general: null, databases: null, schemas: null, cache: null, activeQueries: null, tables: null, failed: [] });
   collector = signal<CollectorStatus>({ state: 'checking', checkedAt: null, remaining: null, limit: null, resetAt: null, operation: null, recordedAt: null });
   // Version courte de PostgreSQL : "PostgreSQL 16.16 (Debian …)" -> "PostgreSQL 16.16"
-  dbVersion = computed(() => this.db().general?.version.match(/^PostgreSQL [\d.]+/)?.[0] ?? 'PostgreSQL');
+  dbVersion = computed(() => this.db().general?.version?.match(/^PostgreSQL [\d.]+/)?.[0] ?? 'PostgreSQL');
   dbCount = computed(() => this.db().databases?.length ?? 0);
   // "github (4) · monitoring (1)" : nombre de tables par schéma
   schemaList = computed(() => (this.db().schemas ?? []).map(x => `${x.schemaname} (${x.table_count})`).join(' · '));
@@ -294,6 +393,32 @@ export class Dashboard {
   analyzerProblems = computed(() => this.analyzer().status.data?.database?.problems ?? []);
   baselineDate = computed(() => parseUtc(this.analyzer().status.data?.baseline?.['created_at']));
   lastRunDate = computed(() => { const r = this.analyzer().status.data?.last_run; return parseUtc(r?.['finished_at'] ?? r?.['started_at']); });
+  // Encodeur : aucun healthcheck possible (c'est un job, pas une API) ; l'état est déduit de la dernière analyse du data drift
+  encoderRun = signal<Loaded<DriftRun>>({ state: 'loading', data: null, message: null });
+  encoderMetric(scope: string, name: string): number | null {
+    const v = this.encoderRun().data?.metrics?.find(m => m.scope === scope && m.name === name)?.value;
+    return typeof v === 'number' ? v : null;
+  }
+  encoderDetail(scope: string, name: string, key: string): number | null {
+    const v = this.encoderRun().data?.metrics?.find(m => m.scope === scope && m.name === name)?.details?.[key];
+    return typeof v === 'number' ? v : null;
+  }
+  private encoderStatus(scope: string, name: string): string | null {
+    return this.encoderRun().data?.metrics?.find(m => m.scope === scope && m.name === name)?.status ?? null;
+  }
+  encoderBadge = computed(() => {
+    if (this.encoderRun().state === 'loading') return 'checking';
+    if (!this.encoderRun().data) return '';
+    const st = [this.encoderStatus('quality', 'embedding_coverage'), this.encoderStatus('encoder', 'same_text_changed_share')];
+    return st.includes('alert') ? 'down' : st.includes('warning') ? 'warn' : 'up';
+  });
+  encoderLabel = computed(() => ({ checking: 'Checking…', '': 'No data', up: 'Looks healthy', warn: 'Degraded', down: 'Problem' } as Record<string, string>)[this.encoderBadge()]);
+  lastEmbeddingDate = computed(() => parseUtc(this.analyzer().status.data?.seen?.['last_seen_at']));
+  fmt(v: number | null): string { return v === null ? '—' : v.toLocaleString('en-US'); }
+  pct(v: number | null): string { return v === null ? '—' : (v * 100).toFixed(v > 0 && v < 0.001 ? 2 : 1) + ' %'; }
+  topicsHealth = signal<TopicsHealth>({ state: 'checking', latencyMs: null, jobManager: null, activeModel: null, version: null });
+  topicsVersion = signal<string | null>(null);
+  topicsOverview = signal<Loaded<TopicsOverview>>({ state: 'loading', data: null, message: null });
   version = signal<VersionInfo>({ state: 'checking', value: null });
   // État du pipeline de chaque repo, indexé par "owner/repo"
   pipeline = signal<Partial<Record<string, PipelineState>>>({});
@@ -321,6 +446,16 @@ export class Dashboard {
     if (!this.analyzerLoading) {
       this.analyzerLoading = true;
       this.analyzerApi.overview().subscribe(o => { this.analyzer.set(o); this.analyzerLoading = false; });
+    }
+    if (!this.encoderLoading) {
+      this.encoderLoading = true;
+      this.analyzerApi.driftLatest().subscribe(r => { this.encoderRun.set(r); this.encoderLoading = false; });
+    }
+    if (!this.topicsLoading) {
+      this.topicsLoading = true;
+      this.topicsApi.health().subscribe(h => this.topicsHealth.set(h));
+      this.topicsApi.version().subscribe(v => this.topicsVersion.set(v));
+      this.topicsApi.overview().subscribe(o => { this.topicsOverview.set(o); this.topicsLoading = false; });
     }
     if (this.loading()) return;
     this.loading.set(true);
