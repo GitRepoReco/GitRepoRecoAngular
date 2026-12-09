@@ -138,7 +138,7 @@ export class StatusService {
   private githubError(err: any): string {
     if (err?.status === 403 || err?.status === 429) {
       const reset = Number(err.headers?.get?.('x-ratelimit-reset'));
-      const at = reset ? ` Resets at ${new Date(reset * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : '';
+      const at = reset ? ` Resets at ${new Date(reset * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : '';
       return `GitHub rate limit reached (60 requests/hour without a token).${at}`;
     }
     if (err?.status === 404) return 'Repository or workflows not found (HTTP 404): the repo may be private.';

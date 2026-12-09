@@ -91,7 +91,7 @@ export class TopicRecos {
       const e = err as HttpErrorResponse;
       const detail = typeof e?.error?.detail === 'string' ? e.error.detail : '';
       if (e?.status === 409) this.state.set('pending');
-      else if (e?.status === 404 && detail.startsWith('Aucune version')) this.state.set('nomodel');
+      else if (e?.status === 404 && (detail.startsWith('Aucune version') || detail.startsWith('No model version'))) this.state.set('nomodel');
       else if (e?.status === 404) this.state.set('none');         // profil pas encore synchronisé : la section « GitHub profile » l'explique
       else { console.error('Topic recommendations :', err); this.state.set('error'); }
     }

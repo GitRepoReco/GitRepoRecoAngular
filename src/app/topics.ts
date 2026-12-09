@@ -1,6 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from './auth.service';
 import { Loaded, TopicParamSpec, TopicsHealth, TopicsJob, TopicsModel, TopicsOverview, TopicsServing } from './models';
@@ -8,6 +9,7 @@ import { TOPICS_BASE_URL } from './api.config';
 import { TopicsService } from './topics.service';
 import { describeTopicsError } from './topics-errors';
 import { TOPIC_PARAM_GROUPS } from './topics-info';
+import { toEnglish } from './i18n-en';
 import { TopicsDetail } from './topics-detail';
 
 const FAST_MS = 3000;     // un job tourne ou attend : suivi serré
@@ -19,13 +21,14 @@ const fmtInt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-US'
 // suivi des jobs, métriques, activation d'une version, et métriques de service. Lectures ouvertes à tous, actions réservées aux admins.
 @Component({
   selector: 'app-topics',
-  imports: [DatePipe, FormsModule, TopicsDetail],
+  imports: [DatePipe, FormsModule, RouterLink, TopicsDetail],
   template: `
     <section class="ops-page">
       <div class="ops-head">
         <div>
-          <h1>Topics</h1>
-          <p class="ops-sub">MLOps view: topic models (BERTopic), versions, remote training, metrics and the version used for recommendations.</p>
+          <a class="back" routerLink="/monitoring">← Monitoring</a>
+          <h1>Topic modeling</h1>
+          <p class="ops-sub">Topic models (BERTopic), versions, remote training, metrics and the version used for recommendations.</p>
         </div>
         <div class="ops-actions">
           @if (checkedAt(); as t) { <small>Last update {{ t | date: 'HH:mm:ss' }}</small> }
@@ -112,7 +115,7 @@ const fmtInt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-US'
                       <div class="fields">
                         @for (k of g.keys; track k) {
                           @if (spec(k); as s) {
-                            <label [class.check]="s.type === 'bool'" [title]="s.description ?? ''">
+                            <label [class.check]="s.type === 'bool'" [title]="en(s.description)">
                               @if (s.type === 'bool') {
                                 <input type="checkbox" [name]="k" [attr.data-k]="k" [ngModel]="form()[k]" (ngModelChange)="setField(k, $event)"> {{ k }}
                               } @else if (s.type === 'choice') {
@@ -121,7 +124,7 @@ const fmtInt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-US'
                                 <span>{{ k }}</span><input type="number" [name]="k" [attr.data-k]="k" [ngModel]="form()[k]" (ngModelChange)="setField(k, $event)"
                                   [attr.min]="s.min ?? null" [attr.max]="s.max ?? null" [step]="s.type === 'float' ? 'any' : 1">
                               }
-                              <small>{{ s.description }}@if (s.min !== undefined || s.max !== undefined) { ({{ s.min ?? '…' }} – {{ s.max ?? '…' }}) }@if (isChanged(k)) { · <b>changed</b> }</small>
+                              <small>{{ en(s.description) }}@if (s.min !== undefined || s.max !== undefined) { ({{ s.min ?? '…' }} – {{ s.max ?? '…' }}) }@if (isChanged(k)) { · <b>changed</b> }</small>
                             </label>
                           }
                         }
@@ -157,8 +160,8 @@ const fmtInt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-US'
                   <td>
                     @if (j.status === 'running' || j.status === 'queued') {
                       <div class="bar"><i [style.width.%]="j.progress * 100"></i></div>
-                      <small>{{ j.status === 'queued' ? 'waiting for the runner' : (j.message ?? j.step ?? '') }}</small>
-                    } @else { <small>{{ j.message }}</small> }
+                      <small>{{ j.status === 'queued' ? 'waiting for the runner' : en(j.message ?? j.step ?? '') }}</small>
+                    } @else { <small>{{ en(j.message) }}</small> }
                   </td>
                   <td><small>{{ j.requested_at | date: 'dd/MM HH:mm' }}@if (j.requested_by) { · {{ j.requested_by }} }@if (duration(j); as d) { · {{ d }} }</small></td>
                   <td class="end" (click)="$event.stopPropagation()">
@@ -168,7 +171,7 @@ const fmtInt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-US'
                 @if (openJob()?.id === j.id) {
                   <tr class="ops-explain"><td colspan="6">
                     @if (openJob()?.events; as ev) {
-                      <pre class="log">@for (e of ev; track e.id) {{{ e.at | date: 'HH:mm:ss' }} {{ e.level === 'error' ? '✖' : '·' }} {{ e.message }}
+                      <pre class="log">@for (e of ev; track e.id) {{{ e.at | date: 'HH:mm:ss' }} {{ e.level === 'error' ? '✖' : '·' }} {{ en(e.message) }}
 }@empty {(no event yet)}</pre>
                     } @else { Loading the log… }
                   </td></tr>
@@ -209,6 +212,7 @@ const fmtInt = (v: unknown) => (typeof v === 'number' ? v.toLocaleString('en-US'
     </section>`,
   styles: `
     .ops-notice.ok{border-left-color:#3fb950}.ops-notice.err{border-left-color:#e5534b;color:var(--text)}
+    .back{font-size:.85rem;color:var(--accent);text-decoration:none}.back:hover{text-decoration:underline}
     .x{float:right;background:none;border:0;color:var(--muted)}
     td.end{text-align:right;white-space:nowrap}.wide{min-width:240px}
     .bar{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;margin-bottom:.25rem;border:1px solid var(--border)}
@@ -236,6 +240,7 @@ export class Topics {
   readonly baseUrl = TOPICS_BASE_URL;
   readonly groups = TOPIC_PARAM_GROUPS;
   fmtInt = fmtInt;
+  en = toEnglish;
 
   health = signal<TopicsHealth>({ state: 'checking', latencyMs: null, jobManager: null, activeModel: null, version: null });
   version = signal<string | null>(null);
@@ -386,7 +391,7 @@ export class Topics {
     this.svc.createModel({ name, algorithm: 'bertopic', params }).subscribe({
       next: r => {
         this.busy.set(false); this.showForm.set(false); this.selectedId.set(r.model.id);
-        this.say(!r.warning, r.warning ?? `Training of “${name}” queued (job #${r.job?.id}).`);
+        this.say(!r.warning, this.en(r.warning) || `Training of “${name}” queued (job #${r.job?.id}).`);
         this.refresh(true);
       },
       error: err => { this.busy.set(false); this.say(false, describeTopicsError(err, 'Could not start the training')); },

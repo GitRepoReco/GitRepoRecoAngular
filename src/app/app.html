@@ -7,7 +7,6 @@
     <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
     <a routerLink="/monitoring" routerLinkActive="active">Monitoring</a>
     <a routerLink="/visualize" routerLinkActive="active">Visualize</a>
-    <a routerLink="/topics" routerLinkActive="active">Topics</a>
     <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
   </nav>
   <div class="header-actions">
@@ -19,7 +18,7 @@
     } @else {
       <button class="toggle auth-login" (click)="auth.open('login')">Login / Register</button>
     }
-    <button class="toggle" (click)="toggleTheme()" [attr.aria-label]="'Basculer le thème'">{{ theme() === 'dark' ? 'Day' : 'Night' }}</button>
+    <button class="toggle" (click)="toggleTheme()" [attr.aria-label]="'Toggle the theme'">{{ theme() === 'dark' ? 'Day' : 'Night' }}</button>
   </div>
 </header>
 
@@ -27,10 +26,10 @@
   <!-- Page principale (inchangée) : masquée, et non détruite, sur les autres onglets pour conserver l'état du quiz / de la recherche -->
   <div [hidden]="!onHome()">
     @if (trendError()) {
-      <p class="api-error">Impossible de charger les repos tendance depuis l'API (voir la console).</p>
+      <p class="api-error">Could not load the trending repos from the API (see the console).</p>
     }
     @if (teamError()) {
-      <p class="api-error">Impossible de charger les repos de la devteam depuis GitHub (limite de requêtes atteinte ? voir la console).</p>
+      <p class="api-error">Could not load the devteam repos from GitHub (rate limit reached? see the console).</p>
     }
     @for (row of rows(); track row.title) {
       @if (row.topics) {
@@ -70,7 +69,7 @@
   <div class="backdrop" (click)="selected.set(null)">
     <div class="modal" (click)="$event.stopPropagation()">
       <div class="hero" [style.background]="'linear-gradient(135deg,' + (r.language_color ?? '#667') + ',#0b0d12)'">
-        <button class="close" (click)="selected.set(null)" aria-label="Fermer">✕</button>
+        <button class="close" (click)="selected.set(null)" aria-label="Close">✕</button>
         @if (r.owner_avatar_url) { <img class="hero-avatar" [src]="r.owner_avatar_url" [alt]="r.owner_login" referrerpolicy="no-referrer"> }
         <h2>{{ r.full_name }}</h2>
       </div>

@@ -10,7 +10,7 @@ import { Repository } from './models';
         @if (r.owner_avatar_url) { <img class="avatar" [src]="r.owner_avatar_url" [alt]="r.owner_login" loading="lazy" referrerpolicy="no-referrer"> }
         @else { <span class="initial">{{ r.name[0].toUpperCase() }}</span> }
         @if (r.score) { <span class="badge">{{ (r.score * 100).toFixed(0) }}% match</span> }
-        @if (r.is_archived) { <span class="badge warn">Abandonné</span> }
+        @if (r.is_archived) { <span class="badge warn">Archived</span> }
       </div>
       <div class="body">
         <strong>{{ r.name }}</strong>

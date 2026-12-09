@@ -9,7 +9,7 @@ import { RepoCard } from './repo-card';
     <section>
       <h2>{{ title() }}</h2><p class="sub">{{ subtitle() }}</p>
       <div class="wrap">
-        <button class="nav l" (click)="scroll(-1)" aria-label="Précédent">‹</button>
+        <button class="nav l" (click)="scroll(-1)" aria-label="Previous">‹</button>
         <div class="track" #track>
           @for (r of repos(); track r.id) { <repo-card [repo]="r" (open)="select.emit($event)" /> }
         </div>

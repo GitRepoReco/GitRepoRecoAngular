@@ -10,7 +10,7 @@ import { AuthService } from './auth.service';
     @if (auth.modalMode(); as mode) {
       <div class="auth-backdrop" (click)="close()">
         <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" (click)="$event.stopPropagation()">
-          <button class="auth-close" type="button" (click)="close()" aria-label="Fermer">✕</button>
+          <button class="auth-close" type="button" (click)="close()" aria-label="Close">✕</button>
           <div class="auth-tabs" role="tablist">
             <button role="tab" [class.active]="mode === 'login'" [attr.aria-selected]="mode === 'login'" (click)="switchTo('login')">Login</button>
             <button role="tab" [class.active]="mode === 'register'" [attr.aria-selected]="mode === 'register'" (click)="switchTo('register')">Create account</button>

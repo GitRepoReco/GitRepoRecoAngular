@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { TopicInfo, TopicsCompare, TopicsModel } from './models';
+import { toEnglish } from './i18n-en';
 import { TopicsService } from './topics.service';
 import { describeTopicsError } from './topics-errors';
 import { EVAL_METHODS, TOPIC_METRIC_INFO as HELP } from './topics-info';
@@ -161,7 +162,7 @@ const fmtNum = (v: unknown, d = 2) => (typeof v === 'number' ? v.toFixed(d) : 'â
             <button class="ops-btn" type="submit" [disabled]="otherId === null || comparing()">{{ comparing() ? 'Comparingâ€¦' : 'Compare' }}</button>
           </form>
           @if (cmp(); as c) {
-            @if (c.message) { <p class="ops-notice">{{ c.message }}</p> } @else {
+            @if (c.message) { <p class="ops-notice">{{ en(c.message) }}</p> } @else {
               <div class="ops-tiles">
                 <div class="ops-tile" title="Normalized mutual information between the two groupings: 1 = same grouping, 0 = unrelated."><div class="label">Agreement (NMI)</div><div class="value">{{ fmtNum(c.nmi, 3) }}</div><div class="hint">{{ fmtInt(c.n_common_repos) }} common repos</div></div>
                 <div class="ops-tile" title="Share of the repositories of this version that stay together in a single topic of the other one."><div class="label">This â†’ other</div><div class="value">{{ fmtPct(c.agreement_a_in_b) }}</div><div class="hint">stay grouped</div></div>
@@ -202,6 +203,7 @@ const fmtNum = (v: unknown, d = 2) => (typeof v === 'number' ? v.toFixed(d) : 'â
 })
 export class TopicsDetail {
   svc = inject(TopicsService);
+  en = toEnglish;
   readonly Math = Math;
   readonly PAGE = PAGE;
   fmtInt = fmtInt; fmtPct = fmtPct; fmtNum = fmtNum;
@@ -263,7 +265,7 @@ export class TopicsDetail {
       return { key, label: EVAL_METHODS[key], cells: [...cells, fmtNum(mm['coverage']), fmtNum(mm['intra_list_diversity'])] };
     });
   });
-  evalCaveat = computed(() => (this.model()?.latest_evaluation?.metrics?.['caveat'] as string | undefined) ?? '');
+  evalCaveat = computed(() => toEnglish(this.model()?.latest_evaluation?.metrics?.['caveat'] as string | undefined) ?? '');
 
   constructor() {
     effect(() => { this.modelId(); this.refreshKey(); untracked(() => this.reload()); });

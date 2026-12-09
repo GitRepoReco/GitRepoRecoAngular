@@ -1,3 +1,4 @@
+import { toEnglish } from './i18n-en';
 import { Component, DestroyRef, OnInit, computed, inject, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -70,7 +71,7 @@ type State =
             The page updates by itself.</p></div>
         }
         @case ('failed') {
-          <div class="note err"><p>The synchronization of <b>&#64;{{ login() }}</b> failed{{ request()?.message ? ': ' + request()?.message : '.' }}</p>
+          <div class="note err"><p>The synchronization of <b>&#64;{{ login() }}</b> failed{{ request()?.message ? ': ' + en(request()?.message) : '.' }}</p>
             @if (auth.isAdmin()) { <button type="button" class="act" (click)="sync()" [disabled]="busy()">Try again</button> }
           </div>
         }
@@ -132,6 +133,7 @@ export class ProfileSection implements OnInit {
 
   input = '';
   state = signal<State>('idle');
+  en = (t: string | null | undefined) => toEnglish(t);
   message = signal('');
   login = signal('');
   info = signal<ProfileInfo | null>(null);

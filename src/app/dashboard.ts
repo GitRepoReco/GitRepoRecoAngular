@@ -281,7 +281,7 @@ export class Dashboard {
   // Nombre de lignes (estimation PostgreSQL) d'une table du schéma github, null si /monitoring/tables n'a pas répondu
   private rows(table: string): string | null {
     const t = this.db().tables?.find(x => x.schemaname === 'github' && x.table_name === table);
-    return t ? t.estimated_rows.toLocaleString('fr-FR') : null;
+    return t ? t.estimated_rows.toLocaleString('en-US') : null;
   }
   repoCount = computed(() => this.rows('repositories'));
   readmeCount = computed(() => this.rows('readmes'));

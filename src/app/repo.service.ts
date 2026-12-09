@@ -107,7 +107,7 @@ export class RepoService {
           .sort((a, b) => b.pushed_at.localeCompare(a.pushed_at))
           .slice(0, TEAM_LIMIT)
           .map(r => this.fromGithub(r));
-        if (!repos.length) throw new Error('Aucun repo récupéré depuis GitHub (rate limit ?)');
+        if (!repos.length) throw new Error('No repo could be fetched from GitHub (rate limit?)');
         this.writeTeamCache(repos);
         return repos;
       }),
