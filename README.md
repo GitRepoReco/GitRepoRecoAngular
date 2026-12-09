@@ -22,6 +22,8 @@ The application is inspired by Netflix's interface: scrollable rows of recommend
 - **Login / Register** button in the header (modal): accounts of the **GitRepoAnalyzer** API. Creating an account requires a login (3-32 chars), a password (10-128 chars) and a registration token (`REGISTER_TOKEN_ADMIN` / `REGISTER_TOKENS_VIEWER` in `api.config.ts`) that sets the role. The tokens are hardcoded and visible in the repo: they only keep bots and casual visitors away; the analyzer must know the same values (`REGISTRATION_TOKEN_ADMIN` / `REGISTRATION_TOKEN_VIEWER`). The session (JWT, 12 h) is kept in `localStorage` and sent as `Authorization: Bearer` to the analyzer only (`auth.interceptor.ts`).
 - **Visualize** tab: map of all repositories (one point = one repo, UMAP 2D computed by the analyzer, drawn with WebGL via `regl-scatterplot`). Colors by cluster / language / stars / creation year, cluster labels, hover tooltip, click or lasso selection, repo search, zoom on a cluster from the legend. Reads `/viz/status|clusters|points|names` of the analyzer; admins can start a new projection (needs `05_schema_analyzer_viz.sql` applied by GitRepoSetup and at least one baseline).
 - **Monitoring** tab: data drift read from the analyzer (latest analysis, interpretation, metrics grouped by scope (each block has a one-sentence description, each metric an expandable ▾ explanation, texts in `metric-info.ts`) with a per-metric history chart, run history). Admins can run an analysis or create a baseline; the page follows the job until it ends. Models / Environments stay placeholders (not connected yet).
+- **Topics** tab (MLOps): versions of the BERTopic topic model served by the *GitRepoRecoBERTopic* service (`TOPICS_BASE_URL` in `api.config.ts`, proxy `/topics-api` in dev). Status tiles, versions table, per-version detail (training metrics, hyperparameters, offline recommendation quality vs kNN and popularity baselines, topic browser with hide/rename, comparison between versions) and serving latency. Reads are public; admins (analyzer JWT) can train a new version from a hyperparameter form (prefilled from an existing version), add the kNN baseline, evaluate, assign new repositories, cancel jobs and put a version into service. Jobs are followed live (progress, step, event log).
+- **Home**: the "Topic modeling" row shows real recommendations for the profile in use (diversified by interest, with the interests as chips and the reason for each repository).
 - **Dashboard** tab: DevOps view, refreshed every 30 s. *Components* come first: Frontend, the *GitRepoReco API* (healthcheck, version, response time, uptime), the PostgreSQL database (uptime, connections, size, number of repositories and READMEs, cache hit ratio, active queries, schemas, read from the API's `/monitoring/*` endpoints) and the *Collector* (healthcheck, remaining GitHub API tokens, quota reset time and last operation, read from `GET /monitoring/rate-limit/latest`). the *Analyzer* (healthcheck, version, response time, uptime, analysis readiness, baseline, last analysis, running job). *Pipelines* come next: one collapsible block per repository listed in `PIPELINES` in `api.config.ts` (Angular, Setup, API, Collector, Analyzer), each showing the last GitHub Actions run, its stages and the recent runs. No token needed: results are cached 15 min per repository in `localStorage` because of the 60 requests/hour limit (2 requests per repository).
 
 ---
@@ -84,9 +86,13 @@ src/
     ├── repo.service.ts          — data access layer
     ├── repo-card.ts             — repository card
     ├── repo-row.ts              — horizontally scrollable row
-    ├── app.routes.ts            — routes (/, /monitoring, /dashboard)
+    ├── app.routes.ts            — routes (/, /monitoring, /dashboard, /topics)
     ├── dashboard.ts             — Dashboard tab (DevOps): components, then pipelines
     ├── pipeline-panel.ts        — GitHub Actions pipeline of one repository
+    ├── topics.ts                — Topics tab (versions, training form, jobs, serving metrics)
+    ├── topics-detail.ts         — detail of one version (metrics, evaluation, topics, compare)
+    ├── topic-recos.ts           — Home row of topic-based recommendations
+    ├── topics.service.ts        — client of the topics service
     ├── monitoring.ts            — Monitoring tab (MLOps): drift, actions, history
     ├── visualize.ts / .html     — Visualize tab: embeddings map (WebGL)
     ├── analyzer.service.ts      — GitRepoAnalyzer API client

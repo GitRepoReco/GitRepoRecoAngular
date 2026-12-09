@@ -3,14 +3,27 @@
     "target": "https://api.reporeco.duckdns.org",
     "secure": true,
     "changeOrigin": true,
-    "pathRewrite": { "^/api": "" },
+    "pathRewrite": {
+      "^/api": ""
+    },
     "logLevel": "debug"
   },
   "/analyzer-api": {
     "target": "https://analyzer.gitreporeco.duckdns.org",
     "secure": true,
     "changeOrigin": true,
-    "pathRewrite": { "^/analyzer-api": "" },
+    "pathRewrite": {
+      "^/analyzer-api": ""
+    },
+    "logLevel": "debug"
+  },
+  "/topics-api": {
+    "target": "https://topics.gitreporeco.duckdns.org",
+    "secure": true,
+    "changeOrigin": true,
+    "pathRewrite": {
+      "^/topics-api": ""
+    },
     "logLevel": "debug"
   }
 }

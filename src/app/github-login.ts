@@ -12,3 +12,6 @@ export function parseGithubLogin(text: string): string | null {
   v = v.replace(/^@+/, '').trim().toLowerCase();
   return LOGIN.test(v) ? v : null;
 }
+
+// Dernier profil GitHub consulté (partagé entre la section « GitHub profile » et les recommandations par topics).
+export const PROFILE_LOGIN_KEY = 'profile_login_v1';

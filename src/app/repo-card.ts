@@ -17,6 +17,7 @@ import { Repository } from './models';
         <small>{{ r.owner_login }}</small>
         <p>{{ r.description }}</p>
         <div class="meta"><span>⭐ {{ fmt(r.stars) }}</span><span>🍴 {{ fmt(r.forks) }}</span><span>{{ r.language }}</span></div>
+        @if (r.reason) { <small class="why" [title]="r.reason">{{ r.reason }}</small> }
       </div>
     </article>`,
   styles: `
@@ -29,7 +30,8 @@ import { Repository } from './models';
     .badge.warn{background:#d9822b;left:8px;right:auto}
     .body{padding:.7rem .8rem}.body small{display:block;color:var(--muted)}
     p{font-size:.8rem;color:var(--muted);margin:.4rem 0;height:3.2em;overflow:hidden}
-    .meta{display:flex;gap:.6rem;font-size:.75rem;color:var(--muted)}`,
+    .meta{display:flex;gap:.6rem;font-size:.75rem;color:var(--muted)}
+    .why{margin-top:.4rem;font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
 })
 export class RepoCard {
   repo = input.required<Repository>();

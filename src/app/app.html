@@ -7,6 +7,7 @@
     <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
     <a routerLink="/monitoring" routerLinkActive="active">Monitoring</a>
     <a routerLink="/visualize" routerLinkActive="active">Visualize</a>
+    <a routerLink="/topics" routerLinkActive="active">Topics</a>
     <a routerLink="/dashboard" routerLinkActive="active">Dashboard</a>
   </nav>
   <div class="header-actions">
@@ -32,7 +33,9 @@
       <p class="api-error">Impossible de charger les repos de la devteam depuis GitHub (limite de requêtes atteinte ? voir la console).</p>
     }
     @for (row of rows(); track row.title) {
-      @if (row.repos.length) {
+      @if (row.topics) {
+        <topic-recos (openRepo)="selected.set($event)" />
+      } @else if (row.repos.length) {
         <repo-row [title]="row.title" [subtitle]="row.subtitle" [repos]="row.repos" (select)="selected.set($event)" />
       }
     }

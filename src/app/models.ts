@@ -11,6 +11,8 @@ export interface Repository {
   score?: number; // similarité (0-1) pour les repos jumeaux
   // Repos d'un profil GitHub (GET /profiles/{login}/repositories) : liens du profil avec ce repo et date de l'interaction la plus récente
   relations?: ProfileRelation[]; interacted_at?: string | null;
+  // Recommandations par topics (service GitRepoRecoBERTopic) : centre d'intérêt du profil visé et repo du profil dont celui-ci est le plus proche
+  interest?: { topic_id: number; label: string; weight: number }; similar_to?: { full_name: string; score: number }; reason?: string;
 }
 export interface QuizOption { label: string; tag: string }
 export interface QuizQuestion { question: string; options: QuizOption[] }
@@ -131,3 +133,48 @@ export interface ProfileRequest {
 // GET /profiles/{login} de l'analyzer : profil (si synchronisé) et dernière demande
 export interface AnalyzerProfileState { login: string; profile: Omit<ProfileInfo, 'repos'> | null; request: ProfileRequest | null }
 export interface KnownProfile { login: string; display_name: string | null; n_repos: number }
+
+// --- GitRepoRecoBERTopic : versions de modèles de topics, jobs, métriques, recommandations ---
+export type TopicsStatus = 'training' | 'candidate' | 'active' | 'archived' | 'failed';
+export interface TopicsEventItem { id: number; at: string; level: string; message: string }
+export interface TopicsJob {
+  id: number; kind: 'train' | 'assign' | 'evaluate'; model_id: number | null; status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  params: Rec; progress: number; step: string | null; message: string | null; requested_by: string | null; requested_at: string;
+  started_at: string | null; finished_at: string | null; events?: TopicsEventItem[];
+}
+export interface TopicsEvaluation { id: number; model_id: number; job_id: number | null; kind: string; params: Rec; metrics: Rec; created_at: string }
+export interface TopicsModel {
+  id: number; name: string; algorithm: 'bertopic' | 'knn_embedding'; status: TopicsStatus; params: Rec; metrics: Rec;
+  n_topics: number | null; n_fit_repos: number | null; embedding_model: string | null; data_fingerprint: Rec; notes: string | null;
+  created_by: string | null; created_at: string; finished_at: string | null; activated_at: string | null; activated_by: string | null;
+  // GET /models/{id} seulement
+  n_assigned_repos?: number; n_hidden_topics?: number; latest_evaluation?: TopicsEvaluation | null; jobs?: TopicsJob[];
+}
+export interface TopicInfo {
+  topic_id: number; size: number; words: string[]; label: string | null; hidden: boolean;
+  n_assigned_repos?: number; sample_repos?: (Repository & { prob?: number })[];
+}
+export interface TopicParamSpec { default: any; description: string | null; min?: number; max?: number; exclusive_min?: number; type: 'int' | 'float' | 'bool' | 'choice'; choices?: string[] | null }
+export interface TopicsOverview {
+  n_embeddings: number; n_profiles: number; models_by_status: Record<string, number>; job_manager: 'active' | 'inactive';
+  active_model: { id: number; name: string; algorithm: string; n_topics: number | null; n_assigned_repos: number; n_unassigned_repos: number | null } | null;
+  pending_jobs: TopicsJob[];
+}
+export interface TopicsHealth { state: CheckState; latencyMs: number | null; jobManager: string | null; activeModel: string | null; version: string | null }
+export interface TopicsCompare {
+  n_common_repos: number; nmi?: number; agreement_a_in_b?: number; agreement_b_in_a?: number; message?: string;
+  topics_a_without_match?: number; topics_b_without_match?: number;
+  disappeared?: { topic_id: number; size: number; words: string[]; best_match_share: number }[];
+  appeared?: { topic_id: number; size: number; words: string[]; best_match_share: number }[];
+}
+export interface TopicsServing {
+  days: number;
+  per_model: { model_id: number | null; name: string | null; algorithm: string | null; calls: number; distinct_logins: number; p50_ms: number | null; p95_ms: number | null; avg_profile_repos: number | null; avg_k: number | null }[];
+  per_day: { day: string; calls: number }[];
+}
+export interface TopicInterest { topic_id: number; label: string; words: string[]; weight: number }
+export interface TopicsReco {
+  login: string; model: { id: number; name: string; algorithm: string };
+  profile: { n_repos: number; n_used: number; n_pending_embeddings: number };
+  interests: TopicInterest[]; profile_confidence: number | null; items: Repository[]; latency_ms: number;
+}

@@ -84,7 +84,6 @@ export class RepoService {
       .pipe(map(res => res.items));
   }
   collaborative(): Observable<Repository[]> { return of(this.build(7)).pipe(delay(200)); }
-  topicModeling(): Observable<Repository[]> { return of(this.build(10)).pipe(delay(200)); }
   // Repos de l'équipe : comptes TEAM_USERS + leurs organisations publiques (+ TEAM_EXTRA_ORGS), via l'API REST GitHub.
   devTeam(): Observable<Repository[]> {
     const cached = this.readTeamCache();

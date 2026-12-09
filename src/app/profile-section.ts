@@ -8,9 +8,10 @@ import { AuthService } from './auth.service';
 import { KnownProfile, ProfileInfo, ProfileRelation, ProfileRequest, Repository } from './models';
 import { RepoRow } from './repo-row';
 import { RepoService } from './repo.service';
-import { parseGithubLogin } from './github-login';
+import { PROFILE_LOGIN_KEY, parseGithubLogin } from './github-login';
+import { TopicsService } from './topics.service';
 
-const KEY = 'profile_login_v1';
+const KEY = PROFILE_LOGIN_KEY;
 const POLL_MS = 4000;
 const POLL_MAX = 150; // ~10 min : au-delà, on arrête de suivre (la demande continue côté collecteur)
 const GROUPS: { relation: ProfileRelation; title: string; subtitle: (l: string) => string }[] = [
@@ -123,6 +124,7 @@ type State =
 export class ProfileSection implements OnInit {
   private api = inject(RepoService);
   private analyzer = inject(AnalyzerService);
+  private topics = inject(TopicsService);
   private destroyRef = inject(DestroyRef);
   auth = inject(AuthService);
   // Nom volontairement différent de `select` : c'est aussi un évènement DOM natif (sélection de texte dans le champ) qui remonterait jusqu'à l'hôte.
@@ -176,6 +178,7 @@ export class ProfileSection implements OnInit {
       this.info.set(info); this.repos.set(repos); this.state.set('ready');
       if (!this.known().some(k => k.login === login)) this.analyzer.knownProfiles().subscribe(p => this.known.set(p));
       try { localStorage.setItem(KEY, login); } catch { /* ignoré */ }
+      this.topics.login.set(login);                 // les recommandations par topics suivent le profil affiché
       return;
     } catch (err) {
       if (run !== this.run) return;

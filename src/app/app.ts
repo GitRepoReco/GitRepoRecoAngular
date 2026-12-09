@@ -9,11 +9,13 @@ import { TwinSearch } from './twin-search';
 import { Quiz } from './quiz';
 import { AuthModal } from './auth-modal';
 import { ProfileSection } from './profile-section';
+import { TopicRecos } from './topic-recos';
 import { AuthService } from './auth.service';
 
-interface Row { title: string; subtitle: string; repos: Repository[] }
+// `topics` : rangée remplie par le composant TopicRecos (recommandations réelles du service de topics) plutôt que par une liste de repos
+interface Row { title: string; subtitle: string; repos: Repository[]; topics?: boolean }
 
-@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, ProfileSection, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
+@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, ProfileSection, TopicRecos, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
 export class App {
   private api = inject(RepoService);
   private router = inject(Router);
@@ -33,12 +35,12 @@ export class App {
   constructor() {
     this.auth.refreshMe();
     effect(() => { document.documentElement.dataset['theme'] = this.theme(); localStorage.setItem('theme', this.theme()); });
-    forkJoin([this.api.forYou(), this.api.trending().pipe(catchError(err => { console.error('API /repositories/top :', err); this.trendError.set(true); return of([] as Repository[]); })), this.api.collaborative(), this.api.topicModeling(), this.api.devTeam().pipe(catchError(err => { console.error('GitHub devteam :', err); this.teamError.set(true); return of([] as Repository[]); }))]).subscribe(([a, b, c, d, e]) =>
+    forkJoin([this.api.forYou(), this.api.trending().pipe(catchError(err => { console.error('API /repositories/top :', err); this.trendError.set(true); return of([] as Repository[]); })), this.api.collaborative(), this.api.devTeam().pipe(catchError(err => { console.error('GitHub devteam :', err); this.teamError.set(true); return of([] as Repository[]); }))]).subscribe(([a, b, c, e]) =>
       this.rows.set([
         { title: 'For you', subtitle: 'A mix of trends, collaborative filtering, and topic modeling', repos: a },
         { title: 'Trends', subtitle: 'Stars, recent activity, and growth', repos: b },
         { title: 'Collaborative filtering', subtitle: 'Liked by developers like you', repos: c },
-        { title: 'Topic modeling', subtitle: 'Thematically related (README, topics) – BERTopic', repos: d },
+        { title: 'Topic modeling', subtitle: '', repos: [], topics: true },
         { title: 'By devteam', subtitle: 'Repositories built by the RepoReco team', repos: e },
       ]));
   }

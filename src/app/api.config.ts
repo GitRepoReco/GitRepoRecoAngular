@@ -9,6 +9,9 @@ export const TRENDING_LIMIT = 20;
 // Même principe que l'API principale : en dev (ng serve, y compris dans le conteneur qui lance `npm start`), le proxy
 // de proxy.conf.json relaie /analyzer-api vers l'analyzer (pas de CORS) ; sinon appel direct (origine à autoriser via CORS_ORIGINS côté analyzer).
 export const ANALYZER_BASE_URL = isDevMode() ? '/analyzer-api' : 'https://analyzer.gitreporeco.duckdns.org';
+// --- GitRepoRecoBERTopic (troisième API : versions de modèles de topics, entraînement, recommandations) ---
+// Mêmes comptes que l'analyzer : le jeton de l'analyzer est présenté tel quel (le service le valide auprès de l'analyzer).
+export const TOPICS_BASE_URL = isDevMode() ? '/topics-api' : 'https://topics.gitreporeco.duckdns.org';
 // Jetons exigés à la création d'un compte depuis le site : ils fixent le rôle. Écrits en dur et visibles dans le dépôt : ils servent à
 // écarter les bots et les inscriptions « au hasard » ; ce n'est pas une protection forte. Ils sont envoyés à l'analyzer, qui doit
 // connaître les mêmes valeurs (variables REGISTRATION_TOKEN_ADMIN / REGISTRATION_TOKEN_VIEWER) pour attribuer le rôle.
