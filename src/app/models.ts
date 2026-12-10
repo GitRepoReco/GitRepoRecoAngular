@@ -177,6 +177,6 @@ export interface TopicsServing {
 export interface TopicInterest { topic_id: number; label: string; words: string[]; weight: number }
 export interface TopicsReco {
   login: string; model: { id: number; name: string; algorithm: string };
-  profile: { n_repos: number; n_used: number; n_pending_embeddings: number };
+  profile: { n_repos: number; n_used: number; n_pending_embeddings: number; n_excluded_no_readme?: number; n_excluded_off_topic?: number; fallback?: boolean };
   interests: TopicInterest[]; profile_confidence: number | null; items: Repository[]; latency_ms: number;
 }

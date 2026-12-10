@@ -27,6 +27,12 @@ type State = 'none' | 'loading' | 'ok' | 'pending' | 'unknown' | 'nomodel' | 'er
           </div>
           <repo-row [title]="'Recommended for @' + r.login" [repos]="r.items" (select)="openRepo.emit($event)"
             [subtitle]="'Topic modeling (BERTopic · ' + r.model.name + ') · based on ' + r.profile.n_used + ' of your repositories'" />
+          @if ((r.profile.n_excluded_no_readme ?? 0) + (r.profile.n_excluded_off_topic ?? 0) > 0 && !r.profile.fallback) {
+            <p class="foot">{{ (r.profile.n_excluded_no_readme ?? 0) + (r.profile.n_excluded_off_topic ?? 0) }} of your repositories were left out because they have no usable README, so they could not give a reliable topic.</p>
+          }
+          @if (r.profile.fallback) {
+            <p class="foot">Few of your repositories have a usable README: the recommendations rely on the most informative ones and may be less precise.</p>
+          }
           @if (r.profile.n_pending_embeddings > 0) {
             <p class="foot">{{ r.profile.n_pending_embeddings }} of your repositories are still being analyzed and are not taken into account yet.</p>
           }
