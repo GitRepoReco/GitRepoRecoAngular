@@ -65,25 +65,4 @@
 
 <app-auth-modal />
 
-@if (selected(); as r) {
-  <div class="backdrop" (click)="selected.set(null)">
-    <div class="modal" (click)="$event.stopPropagation()">
-      <div class="hero" [style.background]="'linear-gradient(135deg,' + (r.language_color ?? '#667') + ',#0b0d12)'">
-        <button class="close" (click)="selected.set(null)" aria-label="Close">✕</button>
-        @if (r.owner_avatar_url) { <img class="hero-avatar" [src]="r.owner_avatar_url" [alt]="r.owner_login" referrerpolicy="no-referrer"> }
-        <h2>{{ r.full_name }}</h2>
-      </div>
-      <div class="content">
-        <p>{{ r.description }}</p>
-        <div class="stats">
-          <span>⭐ {{ r.stars }}</span><span>🍴 {{ r.forks }}</span><span>👀 {{ r.total_watchers }}</span>
-          <span>🐛 {{ r.total_issues_open }} issues</span><span>🔀 {{ r.total_prs_open }} PR</span><span>📦 {{ r.total_releases }} releases</span>
-        </div>
-        <div class="tags">@for (t of r.topics; track t) { <span>#{{ t }}</span> }</div>
-        <div class="langs">@for (l of langs(r); track l[0]) { <small>{{ l[0] }}@if (l[1] !== null) { {{ l[1] }}% }</small> }</div>
-        <small class="muted">{{ r.license_name }} · last commit : {{ r.last_commit_date?.slice(0, 10) }}</small>
-        <a [href]="r.url" target="_blank" rel="noopener">See on GitHub →</a>
-      </div>
-    </div>
-  </div>
-}
+@if (selected(); as r) { <repo-detail [repo]="r" (closed)="selected.set(null)" /> }

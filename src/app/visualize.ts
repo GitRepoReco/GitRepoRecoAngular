@@ -10,6 +10,7 @@ import { parseUtc } from './time.util';
 import { translateJobMessage } from './metric-info';
 import { RepoService, LANG_COLORS } from './repo.service';
 import { RepoCard } from './repo-card';
+import { RepoDetail } from './repo-detail';
 import { Repository } from './models';
 
 type ColorMode = 'cluster' | 'language' | 'stars' | 'year';
@@ -48,7 +49,7 @@ interface LegendItem { id: number; label: string; n: number; color: string }
 
 @Component({
   selector: 'app-visualize',
-  imports: [DatePipe, DecimalPipe, RepoCard],
+  imports: [DatePipe, DecimalPipe, RepoCard, RepoDetail],
   templateUrl: './visualize.html',
 })
 export class Visualize implements AfterViewInit {
@@ -392,7 +393,9 @@ export class Visualize implements AfterViewInit {
       owner_login: owner, owner_avatar_url: `https://github.com/${owner}.png?size=160`, topics: [],
     } as Repository;
   });
-  openCard(r: Repository) { window.open(r.url, '_blank', 'noopener'); }
+  // Opening a card shows the README window (with the button to open GitHub) instead of leaving the site.
+  opened = signal<Repository | null>(null);
+  openCard(r: Repository) { this.opened.set(r); }
 
 
   // --- Calcul d'une nouvelle projection (administrateur) ---

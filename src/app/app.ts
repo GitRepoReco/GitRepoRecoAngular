@@ -10,6 +10,7 @@ import { Quiz } from './quiz';
 import { AuthModal } from './auth-modal';
 import { ProfileSection } from './profile-section';
 import { TopicRecos } from './topic-recos';
+import { RepoDetail } from './repo-detail';
 import { AuthService } from './auth.service';
 
 // `topics` : rangée remplie par le composant TopicRecos (recommandations réelles du service de topics) plutôt que par une liste de repos
@@ -20,7 +21,7 @@ const FOR_YOU_PER_SOURCE = 5;
 const FOR_YOU_SIZE = 20;
 const FOR_YOU_RESERVE = 5;
 
-@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, ProfileSection, TopicRecos, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
+@Component({ selector: 'app-root', imports: [RepoRow, TwinSearch, Quiz, AuthModal, ProfileSection, TopicRecos, RepoDetail, RouterLink, RouterLinkActive, RouterOutlet], templateUrl: './app.html', styleUrl: './app.scss' })
 export class App {
   private api = inject(RepoService);
   private router = inject(Router);
@@ -77,8 +78,4 @@ export class App {
     });
   }
   toggleTheme() { this.theme.update(t => (t === 'dark' ? 'light' : 'dark')); }
-  langs(r: Repository): [string, number | null][] {
-    const l = r.languages ?? [];
-    return Array.isArray(l) ? l.map(x => [x.name, null] as [string, null]) : Object.entries(l);
-  }
 }

@@ -138,3 +138,4 @@
     </aside>
   </div>
 </section>
+@if (opened(); as o) { <repo-detail [repo]="o" (closed)="opened.set(null)" /> }

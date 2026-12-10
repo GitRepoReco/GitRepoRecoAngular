@@ -29,6 +29,8 @@
     "@angular/platform-browser": "^20.3.0",
     "@angular/router": "^20.3.0",
     "d3-scale": "^4.0.3",
+    "dompurify": "^3.5.1",
+    "marked": "^18.4.1",
     "regl-scatterplot": "^1.16.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",

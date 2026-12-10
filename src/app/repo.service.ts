@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of, delay, map, forkJoin, switchMap, catchError } from 'rxjs';
 import { API_BASE_URL, TRENDING_LIMIT, GITHUB_API, TEAM_USERS, TEAM_EXTRA_ORGS, TEAM_EXCLUDE_FORKS, TEAM_LIMIT, TEAM_CACHE_MS } from './api.config';
-import { ProfileInfo, QuizQuestion, QuizResult, Repository } from './models';
+import { ProfileInfo, QuizQuestion, QuizResult, RepoReadme, Repository } from './models';
 
 type Seed = [string, string, string, string, string[], string];
 
@@ -82,6 +82,10 @@ export class RepoService {
   profileRepos(login: string, limit = 100): Observable<Repository[]> {
     return this.http.get<{ items: Repository[] }>(`${API_BASE_URL}/profiles/${encodeURIComponent(login)}/repositories`, { params: { limit } })
       .pipe(map(res => res.items));
+  }
+  // Latest collected README (markdown) of a repository, looked up by full name. 404 = none collected.
+  readme(fullName: string): Observable<RepoReadme> {
+    return this.http.get<RepoReadme>(`${API_BASE_URL}/repositories/readme`, { params: { full_name: fullName } });
   }
   collaborative(): Observable<Repository[]> { return of(this.build(7)).pipe(delay(200)); }
   // Repos de l'équipe : comptes TEAM_USERS + leurs organisations publiques (+ TEAM_EXTRA_ORGS), via l'API REST GitHub.

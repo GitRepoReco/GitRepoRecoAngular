@@ -14,6 +14,8 @@ export interface Repository {
   // Recommandations par topics (service GitRepoRecoBERTopic) : centre d'intérêt du profil visé et repo du profil dont celui-ci est le plus proche
   interest?: { topic_id: number; label: string; weight: number }; similar_to?: { full_name: string; score: number }; reason?: string;
 }
+// GET /repositories/readme
+export interface RepoReadme { repository_id: string; full_name: string; commit_sha: string; collected_at: string | null; content: string; size: number; truncated: boolean }
 export interface QuizOption { label: string; tag: string }
 export interface QuizQuestion { question: string; options: QuizOption[] }
 export interface QuizResult { title: string; blurb: string; repos: Repository[] }
