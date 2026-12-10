@@ -18,7 +18,7 @@ type Plot = ReturnType<typeof createScatterplot>;
 
 const POLL_MS = 3000;
 const POLL_MAX = 400;           // ~20 min : une projection de 150 000 points dure quelques minutes
-const LABEL_MAX = 40;
+const LABEL_MAX = 90;
 
 function hsl(h: number, s: number, l: number): Rgba {
   const a = s * Math.min(l, 1 - l);
@@ -43,6 +43,7 @@ interface Pts {
   minStars: number; maxStars: number; minYear: number; maxYear: number;
 }
 interface Label { text: string; x: number; y: number; cluster: number }
+interface Pin { x: number; y: number; name: string; edge: boolean; lx: number; ly: number; line: boolean }
 interface LegendItem { id: number; label: string; n: number; color: string }
 
 @Component({
@@ -71,6 +72,8 @@ export class Visualize implements AfterViewInit {
   colorMode = signal<ColorMode>('cluster');
   showLabels = signal(true);
   labels = signal<Label[]>([]);
+  pin = signal<Pin | null>(null);
+  legendFilter = signal('');
   hovered = signal<{ i: number; x: number; y: number } | null>(null);
   detail = signal<number | null>(null);
   group = signal<{ n: number; clusters: { label: string; n: number }[]; languages: { label: string; n: number }[] } | null>(null);
@@ -99,7 +102,8 @@ export class Visualize implements AfterViewInit {
     const mode = this.colorMode(), cl = this.clusters(), p = this.pts();
     if (!cl || !p) return [];
     if (mode === 'cluster') {
-      return [...cl.clusters].sort((a, b) => b.n - a.n).map(c => ({ id: c.cluster, label: c.label, n: c.n, color: css(this.clusterPal[c.cluster % this.clusterPal.length]) }));
+      const f = this.legendFilter().trim().toLowerCase();
+      return [...cl.clusters].filter(c => !f || c.label.toLowerCase().includes(f) || (c.keywords ?? []).some(k => k.includes(f))).sort((a, b) => b.n - a.n).map(c => ({ id: c.cluster, label: c.label, n: c.n, color: css(this.clusterPal[c.cluster % this.clusterPal.length]) }));
     }
     if (mode === 'language') {
       const counts = new Array(cl.languages.length).fill(0);
@@ -155,7 +159,7 @@ export class Visualize implements AfterViewInit {
       this.plot = createScatterplot({
         canvas, width: Math.max(width, 300), height: Math.max(height, 300), xScale, yScale,
         pointSize: 2.2, opacity: 0.85, backgroundColor: [0, 0, 0, 0], colorBy: 'valueA',
-        pointColor: [[0.5, 0.5, 0.5, 1]], pointColorHover: this.themeIsLight() ? [0, 0, 0, 1] : [1, 1, 1, 1], pointColorActive: [1, 0.2, 0.35, 1],
+        pointColor: [[0.5, 0.5, 0.5, 1]], pointColorHover: this.themeIsLight() ? [0, 0, 0, 1] : [1, 1, 1, 1], pointColorActive: [1, 0.2, 0.35, 1], pointSizeSelected: 6,
         lassoColor: [0.4, 0.6, 1, 1], pointOutlineWidth: 0,
       });
     } catch (e) {
@@ -174,7 +178,7 @@ export class Visualize implements AfterViewInit {
     });
     plot.subscribe('pointOut', () => this.hovered.set(null));
     plot.subscribe('select', ({ points }: { points: number[] }) => this.onSelect(points));
-    plot.subscribe('deselect', () => { this.detail.set(null); this.group.set(null); });
+    plot.subscribe('deselect', () => { this.detail.set(null); this.group.set(null); this.scheduleLabels(); });
     this.resizer = new ResizeObserver(() => {
       const r = stage.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) plot.set({ width: r.width, height: r.height });
@@ -276,6 +280,7 @@ export class Visualize implements AfterViewInit {
 
   private computeLabels() {
     const cl = this.clusters(), vx = this.viewX, vy = this.viewY;
+    this.computePin();
     if (!this.showLabels() || !cl || !vx || !vy) { this.labels.set([]); return; }
     const { width: W, height: H } = this.stageRef.nativeElement.getBoundingClientRect();
     const placed: { x: number; y: number; w: number; h: number }[] = [];
@@ -283,21 +288,35 @@ export class Visualize implements AfterViewInit {
     for (const c of [...cl.clusters].sort((a, b) => b.n - a.n)) {
       const sx = vx(this.normX(c.x)), sy = vy(this.normY(c.y));
       if (!(sx > 10 && sx < W - 10 && sy > 10 && sy < H - 10)) continue;
-      const w = Math.min(190, c.label.length * 6.6 + 18), h = 22;
+      const text = c.short || c.label;
+      const w = Math.min(190, text.length * 6.6 + 18), h = 22;
       const r = { x: sx - w / 2, y: sy - h / 2, w, h };
       if (placed.some(q => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y)) continue;
       placed.push(r);
-      out.push({ text: c.label, x: sx, y: sy, cluster: c.cluster });
+      out.push({ text, x: sx, y: sy, cluster: c.cluster });
       if (out.length >= LABEL_MAX) break;
     }
     this.labels.set(out);
   }
 
+  // Épingle du repo sélectionné : suit la caméra, et un trait la relie à sa carte (colonne de droite)
+  private computePin() {
+    const d = this.detail(), p = this.pts(), vx = this.viewX, vy = this.viewY;
+    if (d == null || !p || !vx || !vy) { this.pin.set(null); return; }
+    const st = this.stageRef.nativeElement, sr = st.getBoundingClientRect();
+    const rawX = vx(p.nx[d]), rawY = vy(p.ny[d]);
+    const x = Math.min(Math.max(rawX, 14), sr.width - 14), y = Math.min(Math.max(rawY, 14), sr.height - 14);
+    const card = st.parentElement?.querySelector('.viz-pick') as HTMLElement | null;
+    let ly = sr.height / 2, line = false;
+    if (card) { const cr = card.getBoundingClientRect(); ly = Math.min(Math.max(cr.top + Math.min(cr.height, 160) / 2 - sr.top, 8), sr.height - 8); line = cr.width > 0; }
+    this.pin.set({ x, y, name: this.lower.length ? (this.names()?.[d] ?? '') : '', edge: x !== rawX || y !== rawY, lx: sr.width, ly, line });
+  }
+
   // --- Sélection, recherche, légende ---
   private onSelect(points: number[]) {
     const p = this.pts(), cl = this.clusters();
-    if (!p || !cl || points.length === 0) { this.detail.set(null); this.group.set(null); return; }
-    if (points.length === 1) { this.detail.set(points[0]); this.group.set(null); return; }
+    if (!p || !cl || points.length === 0) { this.detail.set(null); this.group.set(null); this.scheduleLabels(); return; }
+    if (points.length === 1) { this.detail.set(points[0]); this.group.set(null); this.scheduleLabels(); return; }
     const byCluster = new Map<number, number>(), byLang = new Map<number, number>();
     for (const i of points) {
       byCluster.set(p.cluster[i], (byCluster.get(p.cluster[i]) ?? 0) + 1);
@@ -306,6 +325,7 @@ export class Visualize implements AfterViewInit {
     const top = <K,>(m: Map<K, number>, label: (k: K) => string) =>
       [...m].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => ({ label: label(k), n }));
     this.detail.set(null);
+    this.scheduleLabels();
     this.group.set({
       n: points.length,
       clusters: top(byCluster, k => this.clusterById().get(k)?.label ?? `cluster ${k}`),
@@ -329,9 +349,10 @@ export class Visualize implements AfterViewInit {
     if (!p || !plot) return;
     this.query.set('');
     plot.select(i);
-    plot.zoomToLocation([p.nx[i], p.ny[i]], 0.25, { transition: true, transitionDuration: 600 } as any);
+    plot.zoomToLocation([p.nx[i], p.ny[i]], 0.05, { transition: true, transitionDuration: 700 } as any);   // 0.25 = 4x ; 0.05 = ~20x : voisinage immédiat
   }
 
+  setLegendFilter(v: string) { this.legendFilter.set(v); }
   clearSelection() { this.plot?.deselect(); }
   resetView() { this.plot?.reset(); }
   focusCluster(c: number) {

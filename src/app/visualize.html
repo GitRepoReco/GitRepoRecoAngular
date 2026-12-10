@@ -2,7 +2,7 @@
   <div class="ops-head">
     <div>
       <h1>Visualize</h1>
-      <p class="ops-sub">Map of all repositories: each point is a repo, placed by the similarity of its embedding (UMAP). Colors show the clusters of the baseline.</p>
+      <p class="ops-sub">Map of all repositories: each point is a repo, placed by the similarity of its embedding (UMAP). Colors show topic clusters, named by their most distinctive words.</p>
     </div>
     <div class="ops-actions">
       @if (auth.isAdmin()) {
@@ -82,6 +82,15 @@
       @for (l of labels(); track l.cluster) {
         <span class="viz-label-tag" [style.left.px]="l.x" [style.top.px]="l.y" (click)="focusCluster(l.cluster)">{{ l.text }}</span>
       }
+      @if (pin(); as pn) {
+        @if (pn.line) {
+          <svg class="viz-pin-line" aria-hidden="true"><line [attr.x1]="pn.x" [attr.y1]="pn.y" [attr.x2]="pn.lx" [attr.y2]="pn.ly" /></svg>
+        }
+        <div class="viz-pin" [class.edge]="pn.edge" [style.left.px]="pn.x" [style.top.px]="pn.y">
+          <span class="viz-pin-ring"></span><span class="viz-pin-dot"></span>
+          <b class="viz-pin-name">{{ pn.name }}</b>
+        </div>
+      }
       @if (hoverInfo(); as h) {
         <div class="viz-tip" [style.left.px]="h.x" [style.top.px]="h.y">
           <b>{{ h.name }}</b>
@@ -112,6 +121,7 @@
       <div class="viz-legend">
         @if (colorMode() === 'cluster' || colorMode() === 'language') {
           <div class="viz-sub">{{ colorMode() === 'cluster' ? 'Clusters' : 'Languages' }} <small>(click to zoom)</small></div>
+          @if (colorMode() === 'cluster') { <input class="ops-input viz-legend-filter" type="search" placeholder="Filter clusters…" aria-label="Filter clusters" [value]="legendFilter()" (input)="setLegendFilter($any($event.target).value)" /> }
           <ul>
             @for (it of legend(); track it.id) {
               <li><button type="button" (click)="pickLegend(it)" [title]="it.label">

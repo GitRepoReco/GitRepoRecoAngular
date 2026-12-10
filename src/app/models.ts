@@ -106,7 +106,7 @@ export interface VizStatus {
   projection: { id: number; created_at: string; n_points: number; n_components: number; n_clusters: number; duration_s?: number; sampled?: boolean } | null;
 }
 export interface VizCluster {
-  cluster: number; n: number; x: number; y: number; label: string; top_topics: string[]; top_languages: string[]; examples: string[];
+  cluster: number; n: number; x: number; y: number; label: string; short?: string; keywords?: string[]; top_topics: string[]; top_languages: string[]; examples: string[];
 }
 export interface VizClusters {
   projection_id: number; created_at: string; dims: number; n_points: number; clusters: VizCluster[]; languages: string[];

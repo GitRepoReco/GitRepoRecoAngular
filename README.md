@@ -151,3 +151,10 @@ The `Repository` interface (`src/app/models.ts`) mirrors the columns of the `git
 ## Language
 
 The UI is entirely in English. Some messages written in French by the analyzer and topics services are translated at display time by `src/app/i18n-en.ts` (unknown messages are shown as is: add a rule there when a service gets a new French message).
+
+## Visualize : recherche et noms de clusters
+
+- Chercher un repo zoome fortement sur lui (~20x), le met en évidence (épingle rouge avec anneau pulsé et son nom, point agrandi) et
+  le relie par un trait pointillé à sa carte dans la colonne de droite ; si le point sort de l'écran l'épingle reste collée au bord.
+- Les noms viennent de l'analyzer (`label`, `short`, `keywords` de `GET /viz/clusters`) : la carte affiche `short` (2 termes) et la
+  légende le nom complet, filtrable. Une projection recalculée avec l'analyzer à jour est nécessaire pour les nouveaux noms.

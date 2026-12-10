@@ -125,6 +125,14 @@ h2{margin:0 0 .25rem}
 .viz-loading{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--surface) 80%,transparent);color:var(--muted);z-index:5}
 .viz-label-tag{position:absolute;transform:translate(-50%,-50%);max-width:190px;padding:.1rem .5rem;border-radius:99px;font-size:.72rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;
   color:var(--text);background:color-mix(in srgb,var(--surface) 78%,transparent);border:1px solid var(--border);backdrop-filter:blur(3px);text-shadow:none;z-index:3}
+.viz-pin-line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible;line{stroke:#ff3359;stroke-width:1.5;stroke-dasharray:5 4;opacity:.85}}
+.viz-pin{position:absolute;z-index:5;pointer-events:none;width:0;height:0;
+  .viz-pin-dot{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#ff3359;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.5)}
+  .viz-pin-ring{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;border:2px solid #ff3359;animation:viz-pin-pulse 1.6s ease-out infinite}
+  .viz-pin-name{position:absolute;left:12px;top:-34px;max-width:240px;padding:.15rem .5rem;border-radius:8px;font-size:.74rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;background:#ff3359;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  &.edge .viz-pin-ring{border-style:dashed;animation:none}}
+@keyframes viz-pin-pulse{0%{transform:scale(.5);opacity:1}100%{transform:scale(1.5);opacity:0}}
+.viz-legend-filter{width:100%;margin:.2rem 0 .4rem;padding:.35rem .6rem;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:.8rem}
 .viz-tip{position:absolute;z-index:6;transform:translate(10px,-110%);display:grid;gap:.1rem;max-width:300px;padding:.45rem .65rem;border-radius:10px;font-size:.82rem;pointer-events:none;
   background:var(--surface);border:1px solid var(--border);box-shadow:var(--shadow);
   span{color:var(--muted)}.viz-tip-cl{font-size:.75rem}}
