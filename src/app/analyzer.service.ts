@@ -22,6 +22,9 @@ function loaded<T>(source: Observable<T>, label: string): Observable<Loaded<T>> 
 }
 
 // Accès à l'API GitRepoAnalyzer (data drift). Lectures publiques (sauf PUBLIC_READ=0), actions réservées aux admins.
+// `?dims=2|3` selects the projection of that dimension; without it the analyzer answers with its default (the latest 2D one).
+const dimsParam = (dims?: number): Record<string, string> => (dims ? { dims: String(dims) } : {});
+
 @Injectable({ providedIn: 'root' })
 export class AnalyzerService {
   private http = inject(HttpClient);
@@ -80,10 +83,10 @@ export class AnalyzerService {
 
   // --- Visualisation (projection UMAP) ---
   vizStatus(): Observable<Loaded<VizStatus>> { return loaded(this.http.get<VizStatus>(`${B}/viz/status`), 'GET /viz/status'); }
-  vizClusters(): Observable<Loaded<VizClusters>> { return loaded(this.http.get<VizClusters>(`${B}/viz/clusters`), 'GET /viz/clusters'); }
-  vizPoints(): Observable<Loaded<VizPoints>> { return loaded(this.http.get<VizPoints>(`${B}/viz/points`), 'GET /viz/points'); }
-  vizNames(): Observable<Loaded<string[]>> {
-    return loaded(this.http.get<{ names: string[] }>(`${B}/viz/names`).pipe(map(r => r.names)), 'GET /viz/names');
+  vizClusters(dims?: number): Observable<Loaded<VizClusters>> { return loaded(this.http.get<VizClusters>(`${B}/viz/clusters`, { params: dimsParam(dims) }), 'GET /viz/clusters'); }
+  vizPoints(dims?: number): Observable<Loaded<VizPoints>> { return loaded(this.http.get<VizPoints>(`${B}/viz/points`, { params: dimsParam(dims) }), 'GET /viz/points'); }
+  vizNames(dims?: number): Observable<Loaded<string[]>> {
+    return loaded(this.http.get<{ names: string[] }>(`${B}/viz/names`, { params: dimsParam(dims) }).pipe(map(r => r.names)), 'GET /viz/names');
   }
   startProjection(): Observable<AnalyzerJob> { return this.http.post<AnalyzerJob>(`${B}/viz/projection`, {}).pipe(map(unwrapJob)); }
 

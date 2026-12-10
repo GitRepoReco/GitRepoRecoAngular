@@ -122,6 +122,15 @@ h2{margin:0 0 .25rem}
 .viz-layout{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:1rem;align-items:start}
 .viz-stage{position:relative;height:clamp(460px,72vh,860px);background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
 .viz-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.viz-host3d{position:absolute;inset:0}
+.viz-canvas[hidden],.viz-host3d[hidden]{display:none}
+.viz-dimswitch{display:inline-flex;align-items:center;gap:.5rem;font-size:.85rem;color:var(--muted);font-weight:600;
+  span.on{color:var(--text)}}
+.viz-switch{position:relative;width:44px;height:24px;border-radius:99px;border:1px solid var(--border);background:var(--surface2);padding:0;cursor:pointer;transition:background .2s;
+  i{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--muted);transition:transform .2s,background .2s}
+  &.on{background:var(--accent);border-color:var(--accent);i{transform:translateX(20px);background:#fff}}
+  &:disabled{opacity:.45;cursor:not-allowed}
+  &:focus-visible{outline:2px solid var(--accent);outline-offset:2px}}
 .viz-loading{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--surface) 80%,transparent);color:var(--muted);z-index:5}
 .viz-label-tag{position:absolute;transform:translate(-50%,-50%);max-width:190px;padding:.1rem .5rem;border-radius:99px;font-size:.72rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;
   color:var(--text);background:color-mix(in srgb,var(--surface) 78%,transparent);border:1px solid var(--border);backdrop-filter:blur(3px);text-shadow:none;z-index:3}

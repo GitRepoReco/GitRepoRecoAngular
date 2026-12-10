@@ -64,23 +64,33 @@
           </ul>
         }
       </div>
+      <div class="viz-dimswitch" role="group" aria-label="Map dimension">
+        <span [class.on]="dims() === 2">2D</span>
+        <button type="button" class="viz-switch" role="switch" [class.on]="dims() === 3" [attr.aria-checked]="dims() === 3"
+          [disabled]="switching() || loading() || !available()[dims() === 3 ? 2 : 3]" (click)="setDims(dims() === 3 ? 2 : 3)"
+          [title]="available()[dims() === 3 ? 2 : 3] ? 'Switch between the 2D map and the 3D cloud' : (dims() === 2 ? 'No 3D projection yet: recompute the projection (administrator)' : 'No 2D projection yet')"
+          aria-label="3D view"><i></i></button>
+        <span [class.on]="dims() === 3">3D</span>
+      </div>
       <label class="viz-check"><input type="checkbox" [checked]="showLabels()" (change)="showLabels.set($any($event.target).checked)"> Cluster names</label>
       <button class="ops-btn ghost" (click)="resetView()">Reset view</button>
     </div>
     <p class="ops-card-meta viz-meta">
       Projection #{{ pr.id }} · {{ pr.n_points | number }} repos · UMAP {{ pr.n_components }}D · {{ pr.n_clusters }} clusters ·
       computed {{ date(pr.created_at) | date: 'dd/MM/yy HH:mm' }}@if (pr.sampled) { · sampled }
-      · scroll to zoom, drag to pan, long-press and drag to select an area.
+      @if (dims() === 3) { · drag to rotate, right-drag to pan, scroll to zoom, click a point to select it. }
+      @else { · scroll to zoom, drag to pan, long-press and drag to select an area. }
     </p>
   }
 
   <div class="viz-layout" [hidden]="!projection()">
     <div class="viz-stage" #stage>
-      <canvas #canvas class="viz-canvas"></canvas>
+      <canvas #canvas class="viz-canvas" [hidden]="dims() !== 2"></canvas>
+      <div #host3d class="viz-host3d" [hidden]="dims() !== 3"></div>
       @if (loading()) { <div class="viz-loading">Loading {{ projection()?.n_points | number }} points…</div> }
 
       @for (l of labels(); track l.cluster) {
-        <span class="viz-label-tag" [style.left.px]="l.x" [style.top.px]="l.y" (click)="focusCluster(l.cluster)">{{ l.text }}</span>
+        <span class="viz-label-tag" [style.left.px]="l.x" [style.top.px]="l.y" [style.opacity]="l.fade" (click)="focusCluster(l.cluster)">{{ l.text }}</span>
       }
       @if (pin(); as pn) {
         @if (pn.line) {

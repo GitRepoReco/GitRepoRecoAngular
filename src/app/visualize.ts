@@ -1,11 +1,11 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, ViewChild, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import createScatterplot from 'regl-scatterplot';
-import { scaleLinear } from 'd3-scale';
 import { AnalyzerService } from './analyzer.service';
 import { describeError } from './analyzer-errors';
 import { AuthService } from './auth.service';
-import { AnalyzerJob, Loaded, VizClusters, VizPoints, VizStatus } from './models';
+import { AnalyzerJob, Loaded, VizClusters, VizDims, VizPoints, VizStatus } from './models';
+import { ColorType, EngineEvents, MapEngine, Regl2D, Rgba } from './viz-engine';
+import { Points3D } from './viz-engine3d';
 import { parseUtc } from './time.util';
 import { translateJobMessage } from './metric-info';
 import { RepoService, LANG_COLORS } from './repo.service';
@@ -14,8 +14,7 @@ import { RepoDetail } from './repo-detail';
 import { Repository } from './models';
 
 type ColorMode = 'cluster' | 'language' | 'stars' | 'year';
-type Rgba = [number, number, number, number];
-type Plot = ReturnType<typeof createScatterplot>;
+const DIMS_KEY = 'viz-dims';
 
 const POLL_MS = 3000;
 const POLL_MAX = 400;           // ~20 min : une projection de 150 000 points dure quelques minutes
@@ -40,11 +39,13 @@ const RAMP = ramp();
 const RAMP_CSS = `linear-gradient(90deg, ${RAMP_STOPS.map(c => css([c[0], c[1], c[2], 1])).join(', ')})`;
 
 interface Pts {
-  n: number; ids: string[]; nx: Float32Array; ny: Float32Array; cluster: Int16Array; stars: Int32Array; lang: Uint8Array; year: Int16Array;
+  n: number; ids: string[]; nx: Float32Array; ny: Float32Array; nz: Float32Array | null; cluster: Int16Array; stars: Int32Array; lang: Uint8Array; year: Int16Array;
   minStars: number; maxStars: number; minYear: number; maxYear: number;
 }
-interface Label { text: string; x: number; y: number; cluster: number }
+interface Label { text: string; x: number; y: number; cluster: number; fade: number }
 interface Pin { x: number; y: number; name: string; edge: boolean; lx: number; ly: number; line: boolean }
+// A loaded projection (one per dimension, kept so that switching 2D/3D is instant after the first load)
+interface Dataset { projectionId: number; pts: Pts; clusters: VizClusters; norm: { x: (v: number) => number; y: (v: number) => number; z: (v: number) => number } }
 interface LegendItem { id: number; label: string; n: number; color: string }
 
 @Component({
@@ -60,6 +61,7 @@ export class Visualize implements AfterViewInit {
 
   @ViewChild('stage', { static: true }) stageRef!: ElementRef<HTMLDivElement>;
   @ViewChild('canvas', { static: true }) canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('host3d', { static: true }) host3dRef!: ElementRef<HTMLDivElement>;
 
   status = signal<Loaded<VizStatus>>({ state: 'loading', data: null, message: null });
   clusters = signal<VizClusters | null>(null);
@@ -88,14 +90,28 @@ export class Visualize implements AfterViewInit {
   private timer: ReturnType<typeof setInterval> | null = null;
   private polls = 0;
 
-  private plot: Plot | null = null;
-  private viewX: ((v: number) => number) | null = null;
-  private viewY: ((v: number) => number) | null = null;
+  // Dimension shown (2 = scatterplot, 3 = point cloud). Each engine is created the first time its dimension is shown.
+  dims = signal<VizDims>(Visualize.storedDims());
+  switching = signal(false);
+  available = computed<Record<VizDims, boolean>>(() => {
+    const d = this.status().data;
+    return { 2: !!(d?.projections?.['2'] ?? (d?.projection?.n_components === 2 ? d.projection : null)), 3: !!d?.projections?.['3'] };
+  });
+  private engine: MapEngine | null = null;
+  private engines: Partial<Record<VizDims, MapEngine>> = {};
+  private datasets = new Map<VizDims, Dataset>();
+  private current: Dataset | null = null;
+  private selectedId: string | null = null;
+  private loadingDims: VizDims | null = null;
+  private static storedDims(): VizDims { try { return localStorage.getItem(DIMS_KEY) === '3' ? 3 : 2; } catch { return 2; } }
   private rafLabels = 0;
   private clusterPal: Rgba[] = [];
   private langPal: Rgba[] = [];
 
-  projection = computed(() => this.status().data?.projection ?? null);
+  projection = computed(() => {
+    const d = this.status().data;
+    return (this.dims() === 3 ? d?.projections?.['3'] : d?.projections?.['2']) ?? d?.projection ?? null;
+  });
   languages = computed(() => this.clusters()?.languages ?? []);
   clusterById = computed(() => new Map((this.clusters()?.clusters ?? []).map(c => [c.cluster, c])));
 
@@ -127,9 +143,9 @@ export class Visualize implements AfterViewInit {
   rangeMax = computed(() => (this.colorMode() === 'stars' ? this.pts()?.maxStars : this.pts()?.maxYear) ?? 0);
 
   constructor() {
-    this.destroyRef.onDestroy(() => { this.stopPoll(); this.resizer?.disconnect(); cancelAnimationFrame(this.rafLabels); this.plot?.destroy(); });
+    this.destroyRef.onDestroy(() => { this.stopPoll(); this.resizer?.disconnect(); cancelAnimationFrame(this.rafLabels); for (const e of Object.values(this.engines)) e?.destroy(); });
     // Rechargement quand la session change (lecture privée possible)
-    effect(() => { this.auth.token(); untracked(() => { if (this.plot) this.load(); }); });
+    effect(() => { this.auth.token(); untracked(() => { if (this.engine) this.load(); }); });
     effect(() => { this.colorMode(); untracked(() => this.applyColors()); });
     effect(() => { this.showLabels(); untracked(() => this.scheduleLabels()); });
     effect(() => {
@@ -146,57 +162,55 @@ export class Visualize implements AfterViewInit {
   private resizer: ResizeObserver | null = null;
 
   ngAfterViewInit() {
-    this.initPlot();
+    const stage = this.stageRef.nativeElement;
+    this.resizer = new ResizeObserver(() => {
+      const r = stage.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) for (const e of Object.values(this.engines)) e?.resize(r.width, r.height);
+    });
+    this.resizer.observe(stage);
     this.load();
   }
 
-  // --- Scatterplot WebGL ---
-  private initPlot() {
-    const stage = this.stageRef.nativeElement, canvas = this.canvasRef.nativeElement;
-    const { width, height } = stage.getBoundingClientRect();
-    const xScale = scaleLinear().domain([-1, 1]);
-    const yScale = scaleLinear().domain([-1, 1]);
+  // --- Engines (2D scatterplot / 3D point cloud) ---
+  private events(dims: VizDims): EngineEvents {
+    const active = () => this.engine?.dims === dims;
+    return {
+      view: () => { if (active()) this.scheduleLabels(); },
+      hover: (i, x, y) => { if (active()) this.hovered.set(i == null ? null : { i, x, y }); },
+      select: points => { if (active()) this.onSelect(points); },
+      deselect: () => { if (active()) { this.selectedId = null; this.detail.set(null); this.group.set(null); this.scheduleLabels(); } },
+    };
+  }
+
+  /** Creates (once) the engine of a dimension. Returns null if WebGL is not available. */
+  private async ensureEngine(dims: VizDims): Promise<MapEngine | null> {
+    const existing = this.engines[dims];
+    if (existing) return existing;
+    const { width, height } = this.stageRef.nativeElement.getBoundingClientRect();
     try {
-      this.plot = createScatterplot({
-        canvas, width: Math.max(width, 300), height: Math.max(height, 300), xScale, yScale,
-        pointSize: 2.2, opacity: 0.85, backgroundColor: [0, 0, 0, 0], colorBy: 'valueA',
-        pointColor: [[0.5, 0.5, 0.5, 1]], pointColorHover: this.themeIsLight() ? [0, 0, 0, 1] : [1, 1, 1, 1], pointColorActive: [1, 0.2, 0.35, 1], pointSizeSelected: 6,
-        lassoColor: [0.4, 0.6, 1, 1], pointOutlineWidth: 0,
-      });
+      const engine = dims === 2
+        ? new Regl2D(this.canvasRef.nativeElement, width, height, this.themeIsLight(), this.events(2))
+        : await Points3D.create(this.host3dRef.nativeElement, width, height, this.events(3));
+      this.engines[2 === dims ? 2 : 3] = engine;
+      return engine;
     } catch (e) {
-      console.error('WebGL indisponible', e);
+      console.error(`WebGL unavailable (${dims}D)`, e);
       this.webgl.set(false);
-      return;
+      return null;
     }
-    const plot = this.plot;
-    // 'view' : la caméra bouge ; 'draw' : premier affichage (les échelles de la vue n'arrivent qu'avec ces événements)
-    const onView = ({ xScale: xs, yScale: ys }: any) => { if (xs && ys) { this.viewX = xs; this.viewY = ys; this.scheduleLabels(); } };
-    plot.subscribe('view', onView);
-    plot.subscribe('draw', onView);
-    plot.subscribe('pointOver', (i: number) => {
-      const pos = plot.getScreenPosition(i);
-      this.hovered.set(pos ? { i, x: pos[0], y: pos[1] } : null);
-    });
-    plot.subscribe('pointOut', () => this.hovered.set(null));
-    plot.subscribe('select', ({ points }: { points: number[] }) => this.onSelect(points));
-    plot.subscribe('deselect', () => { this.detail.set(null); this.group.set(null); this.scheduleLabels(); });
-    this.resizer = new ResizeObserver(() => {
-      const r = stage.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) plot.set({ width: r.width, height: r.height });
-    });
-    this.resizer.observe(stage);
   }
 
   private themeIsLight() { return document.documentElement.dataset['theme'] === 'light'; }
 
-  // --- Chargement des données ---
+  // --- Loading ---
   load() {
     this.loadError.set(null);
     this.status.set({ state: 'loading', data: null, message: null });
     this.api.vizStatus().subscribe(st => {
       this.status.set(st);
       if (st.state === 'ok' && st.data?.projection) {
-        if (st.data.projection.id !== this.pts()?.n && !this.loading()) this.loadProjection();
+        const av = this.available();
+        this.activate(av[this.dims()] ? this.dims() : av[2] ? 2 : 3);       // 3D asked but not computed yet: fall back to 2D
       } else {
         const cj = st.data?.current_job;
         if (cj && cj['id'] != null && cj['kind'] === 'projection' && !this.timer) this.follow({ status: 'running', ...cj, id: cj['id'] });
@@ -204,58 +218,110 @@ export class Visualize implements AfterViewInit {
     });
   }
 
-  private loadProjection() {
+  /** Switch 2D <-> 3D (the slider). Only possible once the projection of that dimension exists. */
+  setDims(d: VizDims) {
+    if (d === this.dims() || !this.available()[d] || this.switching() || this.loading()) return;
+    try { localStorage.setItem(DIMS_KEY, String(d)); } catch { /* storage unavailable: the choice is just not remembered */ }
+    this.activate(d);
+  }
+
+  private projectionId(d: VizDims): number | null {
+    const st = this.status().data;
+    return (d === 3 ? st?.projections?.['3'] : (st?.projections?.['2'] ?? (st?.projection?.n_components === 2 ? st.projection : null)))?.id ?? null;
+  }
+
+  /** Shows the projection of a dimension, loading it first if it has not been loaded (or if a newer one exists). */
+  private activate(d: VizDims) {
+    const id = this.projectionId(d);
+    if (id == null) return;
+    const ds = this.datasets.get(d);
+    if (ds && ds.projectionId === id) { void this.show(ds, d); return; }
+    if (this.loadingDims === d) return;
+    this.loadingDims = d;
     this.loading.set(true);
     let pending = 2;
     let points: Loaded<VizPoints> | null = null, clusters: Loaded<VizClusters> | null = null;
     const done = () => {
       if (--pending > 0) return;
       this.loading.set(false);
-      if (points?.state === 'ok' && clusters?.state === 'ok' && points.data && clusters.data) this.show(points.data, clusters.data);
-      else this.loadError.set(points?.message ?? clusters?.message ?? 'Could not load the projection.');
+      this.loadingDims = null;
+      if (points?.state === 'ok' && clusters?.state === 'ok' && points.data && clusters.data && points.data.dims === d) {
+        const built = this.build(points.data, clusters.data);
+        this.datasets.set(d, built);
+        void this.show(built, d);
+        this.loadNames(d, built.pts.n);
+      } else this.loadError.set(points?.message ?? clusters?.message ?? 'Could not load the projection.');
     };
-    this.api.vizPoints().subscribe(r => { points = r; done(); });
-    this.api.vizClusters().subscribe(r => { clusters = r; done(); });
+    this.api.vizPoints(d).subscribe(r => { points = r; done(); });
+    this.api.vizClusters(d).subscribe(r => { clusters = r; done(); });
   }
 
-  private show(d: VizPoints, cl: VizClusters) {
-    const n = d.n;
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minS = Infinity, maxS = 0, minYr = Infinity, maxYr = 0;
+  private build(d: VizPoints, cl: VizClusters): Dataset {
+    const n = d.n, is3 = d.dims === 3 && !!d.z;
+    let minS = Infinity, maxS = 0, minYr = Infinity, maxYr = 0;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < n; i++) {
-      const x = d.x[i], y = d.y[i];
-      if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+      const x = d.x[i], y = d.y[i], z = is3 ? d.z![i] : 0;
+      if (x < lo[0]) lo[0] = x; if (x > hi[0]) hi[0] = x; if (y < lo[1]) lo[1] = y; if (y > hi[1]) hi[1] = y; if (z < lo[2]) lo[2] = z; if (z > hi[2]) hi[2] = z;
       const s = d.stars[i]; if (s < minS) minS = s; if (s > maxS) maxS = s;
       const yr = d.year[i]; if (yr > 0) { if (yr < minYr) minYr = yr; if (yr > maxYr) maxYr = yr; }
     }
-    // Coordonnées normalisées dans [-0.95, 0.95] sur chaque axe (les distances d'UMAP n'ont pas d'unité : on remplit toute la zone)
-    const fx = (v: number) => ((v - minX) / Math.max(maxX - minX, 1e-9)) * 1.9 - 0.95;
-    const fy = (v: number) => ((v - minY) / Math.max(maxY - minY, 1e-9)) * 1.9 - 0.95;
-    const nx = new Float32Array(n), ny = new Float32Array(n);
-    for (let i = 0; i < n; i++) { nx[i] = fx(d.x[i]); ny[i] = fy(d.y[i]); }
-    this.normX = fx; this.normY = fy;
-    this.pts.set({
-      n, ids: d.ids, nx, ny, cluster: Int16Array.from(d.cluster), stars: Int32Array.from(d.stars), lang: Uint8Array.from(d.lang), year: Int16Array.from(d.year),
+    // Normalized coordinates in [-0.95, 0.95]. 2D: each axis fills the whole area (UMAP distances have no unit).
+    // 3D: one common scale, so that the cloud keeps its proportions when it is rotated.
+    const span = (k: number) => Math.max(hi[k] - lo[k], 1e-9);
+    const common = Math.max(span(0), span(1), span(2));
+    const f = (k: number) => is3 ? (v: number) => ((v - (lo[k] + hi[k]) / 2) / common) * 1.9 : (v: number) => ((v - lo[k]) / span(k)) * 1.9 - 0.95;
+    const norm = { x: f(0), y: f(1), z: is3 ? f(2) : () => 0 };
+    const nx = new Float32Array(n), ny = new Float32Array(n), nz = is3 ? new Float32Array(n) : null;
+    for (let i = 0; i < n; i++) { nx[i] = norm.x(d.x[i]); ny[i] = norm.y(d.y[i]); if (nz) nz[i] = norm.z(d.z![i]); }
+    const pts: Pts = {
+      n, ids: d.ids, nx, ny, nz, cluster: Int16Array.from(d.cluster), stars: Int32Array.from(d.stars), lang: Uint8Array.from(d.lang), year: Int16Array.from(d.year),
       minStars: minS, maxStars: maxS, minYear: isFinite(minYr) ? minYr : 0, maxYear: maxYr,
-    });
+    };
+    return { projectionId: d.projection_id, pts, clusters: cl, norm };
+  }
+
+  private async show(ds: Dataset, dims: VizDims) {
+    this.switching.set(true);
+    const engine = await this.ensureEngine(dims);
+    if (!engine) { this.switching.set(false); return; }
+    this.engine = engine;
+    this.current = ds;
+    this.dims.set(dims);
+    this.hovered.set(null); this.detail.set(null); this.group.set(null); this.pin.set(null); this.labels.set([]);
+    this.pts.set(ds.pts);
+    const cl = ds.clusters;
     this.clusters.set(cl);
     const nc = Math.max(64, ...cl.clusters.map(c => c.cluster + 1));
     this.clusterPal = Array.from({ length: nc }, (_, c) => hsl((c * 137.508) % 360, 0.7, c % 2 ? 0.62 : 0.52));
     this.langPal = cl.languages.map((l, i) => (l === 'other' || l === 'unknown' ? [0.55, 0.57, 0.62, 1] as Rgba : hsl((i * 360) / Math.max(cl.languages.length - 1, 1) + 10, 0.72, 0.56)));
-    this.applyColors();
-    // Noms complets (recherche, infobulle) : chargés en arrière-plan
-    this.api.vizNames().subscribe(r => {
-      if (r.state === 'ok' && r.data && r.data.length === n) { this.lower = r.data.map(s => s.toLowerCase()); this.names.set(r.data); }
+    const r = this.stageRef.nativeElement.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) engine.resize(r.width, r.height);
+    await this.applyColors();
+    this.attachNames(ds.pts.n);
+    const keep = this.selectedId ? ds.pts.ids.indexOf(this.selectedId) : -1;       // the repo selected in the other view stays selected
+    if (keep >= 0) engine.select([keep]);
+    this.switching.set(false);
+  }
+
+  // Full names (search, tooltip): loaded in the background; same order and number of points in 2D and 3D, so loaded once
+  private namesFor = 0;
+  private loadNames(dims: VizDims, n: number) {
+    if (this.names()?.length === n) return;
+    this.api.vizNames(dims).subscribe(r => {
+      if (r.state === 'ok' && r.data && r.data.length === n) { this.lower = r.data.map(s => s.toLowerCase()); this.names.set(r.data); this.namesFor = n; this.scheduleLabels(); }
     });
   }
-  private normX: (v: number) => number = v => v;
-  private normY: (v: number) => number = v => v;
+  private attachNames(n: number) {
+    if (this.names() && this.namesFor !== n) { this.names.set(null); this.lower = []; this.namesFor = 0; this.loadNames(this.dims(), n); }
+  }
 
-  // Redessine avec le mode de couleur courant (catégoriel : cluster / langage ; continu : stars / année)
-  private applyColors() {
-    const p = this.pts(), plot = this.plot, mode = this.colorMode();
-    if (!p || !plot) return;
+  // Draws with the current color mode (categorical: cluster / language; continuous: stars / year)
+  private async applyColors() {
+    const p = this.pts(), engine = this.engine, mode = this.colorMode();
+    if (!p || !engine) return;
     const z = new Float32Array(p.n);
-    let palette: Rgba[], type: 'categorical' | 'continuous';
+    let palette: Rgba[], type: ColorType;
     if (mode === 'cluster') { for (let i = 0; i < p.n; i++) z[i] = Math.max(p.cluster[i], 0); palette = this.clusterPal; type = 'categorical'; }
     else if (mode === 'language') { for (let i = 0; i < p.n; i++) z[i] = p.lang[i]; palette = this.langPal; type = 'categorical'; }
     else if (mode === 'stars') {
@@ -267,8 +333,8 @@ export class Visualize implements AfterViewInit {
       for (let i = 0; i < p.n; i++) z[i] = p.year[i] > 0 ? Math.min((p.year[i] - p.minYear) / span, 0.999) : 0;
       palette = RAMP; type = 'continuous';
     }
-    plot.set({ pointColor: palette, colorBy: 'valueA' });
-    plot.draw({ x: p.nx, y: p.ny, valueA: z } as any, { zDataType: type } as any).then(() => this.scheduleLabels());
+    await engine.draw(p.nx, p.ny, p.nz, z, palette, type);
+    this.scheduleLabels();
   }
 
   setMode(m: ColorMode) { this.colorMode.set(m); }
@@ -280,32 +346,36 @@ export class Visualize implements AfterViewInit {
   }
 
   private computeLabels() {
-    const cl = this.clusters(), vx = this.viewX, vy = this.viewY;
+    const cl = this.clusters(), eng = this.engine, ds = this.current;
     this.computePin();
-    if (!this.showLabels() || !cl || !vx || !vy) { this.labels.set([]); return; }
+    if (!this.showLabels() || !cl || !eng || !ds) { this.labels.set([]); return; }
     const { width: W, height: H } = this.stageRef.nativeElement.getBoundingClientRect();
     const placed: { x: number; y: number; w: number; h: number }[] = [];
     const out: Label[] = [];
     for (const c of [...cl.clusters].sort((a, b) => b.n - a.n)) {
-      const sx = vx(this.normX(c.x)), sy = vy(this.normY(c.y));
+      const sp = eng.toScreen(ds.norm.x(c.x), ds.norm.y(c.y), ds.norm.z(c.z ?? 0));
+      if (!sp || sp.fade < 0.3) continue;                                        // not visible / on the far side of the cloud
+      const sx = sp.x, sy = sp.y;
       if (!(sx > 10 && sx < W - 10 && sy > 10 && sy < H - 10)) continue;
       const text = c.short || c.label;
       const w = Math.min(190, text.length * 6.6 + 18), h = 22;
       const r = { x: sx - w / 2, y: sy - h / 2, w, h };
       if (placed.some(q => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y)) continue;
       placed.push(r);
-      out.push({ text, x: sx, y: sy, cluster: c.cluster });
+      out.push({ text, x: sx, y: sy, cluster: c.cluster, fade: sp.fade });
       if (out.length >= LABEL_MAX) break;
     }
     this.labels.set(out);
   }
 
-  // Épingle du repo sélectionné : suit la caméra, et un trait la relie à sa carte (colonne de droite)
+  // Pin of the selected repo: follows the camera, and a line links it to its card (right column)
   private computePin() {
-    const d = this.detail(), p = this.pts(), vx = this.viewX, vy = this.viewY;
-    if (d == null || !p || !vx || !vy) { this.pin.set(null); return; }
+    const d = this.detail(), p = this.pts(), eng = this.engine;
+    if (d == null || !p || !eng) { this.pin.set(null); return; }
+    const sp = eng.toScreen(p.nx[d], p.ny[d], p.nz ? p.nz[d] : 0);
+    if (!sp) { this.pin.set(null); return; }
     const st = this.stageRef.nativeElement, sr = st.getBoundingClientRect();
-    const rawX = vx(p.nx[d]), rawY = vy(p.ny[d]);
+    const rawX = sp.x, rawY = sp.y;
     const x = Math.min(Math.max(rawX, 14), sr.width - 14), y = Math.min(Math.max(rawY, 14), sr.height - 14);
     const card = st.parentElement?.querySelector('.viz-pick') as HTMLElement | null;
     let ly = sr.height / 2, line = false;
@@ -316,8 +386,8 @@ export class Visualize implements AfterViewInit {
   // --- Sélection, recherche, légende ---
   private onSelect(points: number[]) {
     const p = this.pts(), cl = this.clusters();
-    if (!p || !cl || points.length === 0) { this.detail.set(null); this.group.set(null); this.scheduleLabels(); return; }
-    if (points.length === 1) { this.detail.set(points[0]); this.group.set(null); this.scheduleLabels(); return; }
+    if (!p || !cl || points.length === 0) { this.selectedId = null; this.detail.set(null); this.group.set(null); this.scheduleLabels(); return; }
+    if (points.length === 1) { this.selectedId = p.ids[points[0]]; this.detail.set(points[0]); this.group.set(null); this.scheduleLabels(); return; }
     const byCluster = new Map<number, number>(), byLang = new Map<number, number>();
     for (const i of points) {
       byCluster.set(p.cluster[i], (byCluster.get(p.cluster[i]) ?? 0) + 1);
@@ -325,6 +395,7 @@ export class Visualize implements AfterViewInit {
     }
     const top = <K,>(m: Map<K, number>, label: (k: K) => string) =>
       [...m].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => ({ label: label(k), n }));
+    this.selectedId = null;
     this.detail.set(null);
     this.scheduleLabels();
     this.group.set({
@@ -335,27 +406,27 @@ export class Visualize implements AfterViewInit {
   }
 
   pickLegend(item: LegendItem) {
-    const p = this.pts(), plot = this.plot, mode = this.colorMode();
-    if (!p || !plot) return;
+    const p = this.pts(), eng = this.engine, mode = this.colorMode();
+    if (!p || !eng) return;
     const idx: number[] = [];
     const arr = mode === 'cluster' ? p.cluster : p.lang;
     for (let i = 0; i < p.n; i++) if (arr[i] === item.id) idx.push(i);
     if (!idx.length) return;
-    plot.select(idx);
-    plot.zoomToPoints(idx, { transition: true, transitionDuration: 600 } as any);
+    eng.select(idx);
+    eng.zoomToPoints(idx);
   }
 
   pickResult(i: number) {
-    const p = this.pts(), plot = this.plot;
-    if (!p || !plot) return;
+    const p = this.pts(), eng = this.engine;
+    if (!p || !eng) return;
     this.query.set('');
-    plot.select(i);
-    plot.zoomToLocation([p.nx[i], p.ny[i]], 0.05, { transition: true, transitionDuration: 700 } as any);   // 0.25 = 4x ; 0.05 = ~20x : voisinage immédiat
+    eng.select([i]);
+    eng.zoomToPoint(i);
   }
 
   setLegendFilter(v: string) { this.legendFilter.set(v); }
-  clearSelection() { this.plot?.deselect(); }
-  resetView() { this.plot?.reset(); }
+  clearSelection() { this.engine?.deselect(); }
+  resetView() { this.engine?.reset(); }
   focusCluster(c: number) {
     const info = this.clusterById().get(c);
     if (info) this.pickLegend({ id: c, label: info.label, n: info.n, color: '' });
